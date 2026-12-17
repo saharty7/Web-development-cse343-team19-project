@@ -159,7 +159,7 @@ useEffect(() => {
 
   const replyCount = comment.replies?.length || 0;
   const inactiveLabel =
-    comment.status === "removed" ? "[removed]" : "[deleted]";
+    comment.status === "removed" ? "[Deleted by mod]" : "[deleted]";
 
   return (
         <div
@@ -214,7 +214,7 @@ useEffect(() => {
               <Markdown remarkPlugins={[remarkGfm]}>{comment.body}</Markdown>
             </div>
           ) : (
-            <p className="text-sm italic text-gray-400">{comment.body}</p>
+            <p className="text-sm italic text-gray-400">{inactiveLabel}</p>
           )}
 
           {isActive && !isEditing && (
@@ -330,7 +330,7 @@ useEffect(() => {
                 </span>
               )}
 
-              {!isOwner && (
+              {currentUserId && !isOwner && !canModerate && (
                 <button
                   type="button"
                   onClick={() => setIsReporting((r) => !r)}
@@ -354,7 +354,7 @@ useEffect(() => {
             </div>
           )}
 
-          {isReporting && (
+          {isReporting && currentUserId && !isOwner && !canModerate && (
             <form
               onSubmit={handleReportSubmit}
               className="mt-2 flex items-center gap-2"

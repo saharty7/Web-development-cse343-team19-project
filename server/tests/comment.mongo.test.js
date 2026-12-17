@@ -24,9 +24,15 @@ describeMongo("comments integration against isolated MongoDB", () => {
         "Test Mongo URI must point to a loopback MongoDB instance with no database name."
       );
     }
+
     process.env.JWT_SECRET = randomBytes(32).toString("hex");
     process.env.JWT_EXPIRES_IN = "7d";
-    await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 5000 });
+
+    await mongoose.connect(uri, {
+      dbName,
+      serverSelectionTimeoutMS: 5000,
+    });
+
     await Promise.all([
       User.init(),
       Community.init(),
@@ -74,11 +80,13 @@ describeMongo("comments integration against isolated MongoDB", () => {
     ) {
       await mongoose.connection.dropDatabase();
     }
+
     await mongoose.disconnect();
   });
 
   test("rejects comments on nonexistent or deleted posts", async () => {
     const missingId = new mongoose.Types.ObjectId().toString();
+
     await request(app)
       .post(`/api/posts/${missingId}/comments`)
       .set("Authorization", `Bearer ${authorUser.token}`)
@@ -124,9 +132,16 @@ describeMongo("comments integration against isolated MongoDB", () => {
       .send({ reason: "Test private report" })
       .expect(201);
 
+    await request(app)
+      .post(`/api/comments/${parentId}/report`)
+      .set("Authorization", `Bearer ${modUser.token}`)
+      .send({ reason: "Test private report" })
+      .expect(409);
+
     const listRes = await request(app)
       .get(`/api/posts/${post._id}/comments`)
       .expect(200);
+
     expect(listRes.body.comments[0].reports).toBeUndefined();
 
     await Promise.all([
@@ -158,5 +173,67 @@ describeMongo("comments integration against isolated MongoDB", () => {
 
     updatedPost = await Post.findById(post._id).lean();
     expect(updatedPost.commentCount).toBe(1);
+  });
+
+  test("moderators can review and dismiss reports; guests and non-moderators cannot access the inbox", async () => {
+    const commentRes = await request(app)
+      .post(`/api/posts/${post._id}/comments`)
+      .set("Authorization", `Bearer ${modUser.token}`)
+      .send({ body: "Comment for inbox report test" })
+      .expect(201);
+
+    const commentId = commentRes.body.comment._id;
+
+    await request(app)
+      .post(`/api/comments/${commentId}/report`)
+      .set("Authorization", `Bearer ${authorUser.token}`)
+      .send({ reason: "Please review this" })
+      .expect(201);
+
+    const inboxPath = `/api/communities/${community.name}/comment-reports`;
+
+    await request(app).get(inboxPath).expect(401);
+
+    await request(app)
+      .get(inboxPath)
+      .set("Authorization", `Bearer ${authorUser.token}`)
+      .expect(403);
+
+    const inboxRes = await request(app)
+      .get(inboxPath)
+      .set("Authorization", `Bearer ${modUser.token}`)
+      .expect(200);
+
+    expect(inboxRes.body.reports).toHaveLength(1);
+
+    const report = inboxRes.body.reports[0];
+
+    expect(report).toMatchObject({
+      commentId,
+      commentAuthor: "mod_user",
+      reporter: "comment_author",
+      reason: "Please review this",
+    });
+
+    const reportPath = `${inboxPath}/${commentId}/${report.reportId}`;
+
+    await request(app).delete(reportPath).expect(401);
+
+    await request(app)
+      .delete(reportPath)
+      .set("Authorization", `Bearer ${authorUser.token}`)
+      .expect(403);
+
+    await request(app)
+      .delete(reportPath)
+      .set("Authorization", `Bearer ${modUser.token}`)
+      .expect(200);
+
+    const emptyInbox = await request(app)
+      .get(inboxPath)
+      .set("Authorization", `Bearer ${modUser.token}`)
+      .expect(200);
+
+    expect(emptyInbox.body.reports).toEqual([]);
   });
 });

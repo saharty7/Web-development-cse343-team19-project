@@ -21,6 +21,7 @@ import {
   updateCommunity,
 } from "../api/communities";
 import CommunityIcon from "../components/CommunityIcon";
+import CommentReportsPanel from "../components/comments/CommentReportsPanel";
 import { useAuth } from "../hooks/useAuth";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -480,6 +481,7 @@ export default function CommunityPage() {
               </button>
             </div>
 
+            <CommentReportsPanel communityName={community.name} />
             {isEditing && (
               <form
                 onSubmit={handleEditSubmit}

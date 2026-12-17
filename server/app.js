@@ -10,6 +10,8 @@ const postRoutes = require("./routes/post.routes");
 const voteRoutes = require("./routes/vote.routes");
 const searchRoutes = require("./routes/search.routes");
 const commentRoutes = require("./routes/commentRoutes");
+const postSummaryRoutes = require("./routes/postSummary.routes");
+const docsRoutes = require("./routes/docs.routes");
 const app = express();
 
 app.use(helmet());
@@ -50,6 +52,8 @@ app.use("/api", postRoutes);
 app.use("/api/posts", voteRoutes);
 app.use("/api/search", searchRoutes);
 app.use("/api", commentRoutes);
+app.use("/api/posts", postSummaryRoutes);
+app.use("/api", docsRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

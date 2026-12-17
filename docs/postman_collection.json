@@ -1,0 +1,558 @@
+{
+  "info": {
+    "name": "Threadline (Reddit Clone) API",
+    "description": "Combined current team API plus AI summary endpoint.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000/api"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "username",
+      "value": "thread_reader"
+    },
+    {
+      "key": "communityName",
+      "value": "webdev"
+    },
+    {
+      "key": "postId",
+      "value": "675e5e5cd36db77a262dab41"
+    },
+    {
+      "key": "commentId",
+      "value": "675e5e5cd36db77a262dab42"
+    }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "POST /auth/register",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "POST /auth/login",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /auth/me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profiles",
+      "item": [
+        {
+          "name": "PATCH /users/me",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/users/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /users/{username}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}"
+          }
+        },
+        {
+          "name": "GET /users/{username}/posts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}/posts"
+          }
+        },
+        {
+          "name": "GET /users/{username}/comments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/users/{{username}}/comments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Communities",
+      "item": [
+        {
+          "name": "GET /communities",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/communities"
+          }
+        },
+        {
+          "name": "PATCH /communities/{name}",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/communities/{{communityName}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "POST /communities",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/communities",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /communities/{name}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/communities/{{communityName}}"
+          }
+        },
+        {
+          "name": "POST /communities/{name}/join",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/communities/{{communityName}}/join",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "DELETE /communities/{name}/join",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/communities/{{communityName}}/join",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Posts",
+      "item": [
+        {
+          "name": "POST /communities/{name}/posts",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/communities/{{communityName}}/posts",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "GET /communities/{name}/posts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/communities/{{communityName}}/posts"
+          }
+        },
+        {
+          "name": "GET /feed",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/feed"
+          }
+        },
+        {
+          "name": "GET /posts/{id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{{postId}}}"
+          }
+        },
+        {
+          "name": "PATCH /posts/{id}",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/posts/{{{postId}}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /posts/{id}",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/posts/{{{postId}}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Comments",
+      "item": [
+        {
+          "name": "GET /posts/{postId}/comments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/posts/{{postId}}/comments"
+          }
+        },
+        {
+          "name": "POST /posts/{postId}/comments",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/posts/{{postId}}/comments",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "PATCH /comments/{id}",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/comments/{{{postId}}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "DELETE /comments/{id}",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/comments/{{{postId}}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /comments/{id}/vote",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/comments/{{{postId}}}/vote",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "POST /comments/{id}/report",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/comments/{{{postId}}}/report",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI Summary",
+      "item": [
+        {
+          "name": "POST /posts/{id}/summary",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/posts/{{{postId}}}/summary",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Voting & Search",
+      "item": [
+        {
+          "name": "GET /search",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/search?q=&type="
+          }
+        },
+        {
+          "name": "PUT /posts/{id}/vote",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/posts/{{{postId}}}/vote",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

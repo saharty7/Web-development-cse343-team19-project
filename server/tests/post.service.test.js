@@ -3,6 +3,7 @@ jest.mock("../models/Post", () => ({
   find: jest.fn(),
   findOne: jest.fn(),
   findOneAndUpdate: jest.fn(),
+  findByIdAndUpdate: jest.fn(),
   exists: jest.fn(),
 }));
 jest.mock("../models/Community", () => ({
@@ -192,6 +193,31 @@ describe("updatePost", () => {
       { new: true, runValidators: true }
     );
     expect(result.body).toBe("new body");
+  });
+
+  test("clears the cached AI summary after an edit", async () => {
+    Post.findOneAndUpdate.mockResolvedValue({ _id: postId });
+    Post.findByIdAndUpdate.mockResolvedValue({ _id: postId });
+    Post.findOne.mockReturnValue(
+      findOneChain(
+        populatedPost({
+          body: "new body",
+          summary: { text: null, generatedAt: null },
+        })
+      )
+    );
+
+    await postService.updatePost({
+      id: postId,
+      user: { _id: authorId },
+      body: "new body",
+    });
+
+    expect(Post.findByIdAndUpdate).toHaveBeenCalledWith(
+      postId,
+      { $set: { summary: { text: null, generatedAt: null } } },
+      { new: true }
+    );
   });
 
   test("rejects users who are not the author", async () => {

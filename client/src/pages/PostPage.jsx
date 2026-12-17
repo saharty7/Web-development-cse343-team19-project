@@ -4,6 +4,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deletePost, getPost, updatePost } from "../api/posts";
 import CommentSection from "../components/comments/CommentSection";
 import { useAuth } from "../hooks/useAuth";
+import { useSummarizePost } from "../hooks/useSummarizePost";
+import SummarizeButton from "../components/ai/SummarizeButton";
+import SummaryLoader from "../components/ai/SummaryLoader";
+import SummaryCard from "../components/ai/SummaryCard";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -28,6 +32,7 @@ export default function PostPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [actionError, setActionError] = useState("");
+  const summarizeMutation = useSummarizePost(id);
 
   const postQuery = useQuery({
     queryKey: ["post", id],
@@ -38,6 +43,7 @@ export default function PostPage() {
   const updateMutation = useMutation({
     mutationFn: (body) => updatePost(id, { body }),
     onSuccess: (updated) => {
+      summarizeMutation.reset();
       queryClient.setQueryData(["post", id], updated);
       queryClient.invalidateQueries({
         queryKey: ["community-posts", updated.community.name],
@@ -55,6 +61,7 @@ export default function PostPage() {
   const deleteMutation = useMutation({
     mutationFn: () => deletePost(id),
     onSuccess: (_data, { name, byAuthor }) => {
+      summarizeMutation.reset();
       queryClient.invalidateQueries({ queryKey: ["community-posts", name] });
       queryClient.invalidateQueries({ queryKey: ["feed"] });
       navigate(`/r/${encodeURIComponent(name)}`, {
@@ -167,7 +174,27 @@ export default function PostPage() {
             {post.title}
           </h1>
 
-          {/* Member 6: the AI summary card goes here. */}
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {user ? (
+              <SummarizeButton
+                onClick={() => summarizeMutation.mutate()}
+                isLoading={summarizeMutation.isPending}
+                hasSummary={Boolean(summarizeMutation.data?.summary?.text || post.summary?.text)}
+              />
+            ) : (
+              <Link className="button-secondary" to="/login">Log in to summarize</Link>
+            )}
+          </div>
+          {summarizeMutation.isPending && <SummaryLoader />}
+          {summarizeMutation.error && (
+            <p role="alert" className="notice-error mt-3">
+              {summarizeMutation.error.response?.data?.error?.message || "Could not generate a summary right now."}
+            </p>
+          )}
+          <SummaryCard
+            summary={summarizeMutation.data?.summary || post.summary}
+            cached={Boolean(summarizeMutation.data?.cached ?? post.summary?.text)}
+          />
 
           {actionError && (
             <p role="alert" className="notice-error mt-3">

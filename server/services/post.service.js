@@ -4,6 +4,7 @@ const Membership = require("../models/Membership");
 const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
 const canModerate = require("../utils/canModerate");
+const { clearPostSummary } = require("./postSummary.service");
 
 const AUTHOR_FIELDS = "username avatarUrl";
 
@@ -183,6 +184,7 @@ async function updatePost({ id, user, body }) {
     throw postNotFound();
   }
 
+  await clearPostSummary(id);
   return getPostById({ id, user });
 }
 
@@ -212,6 +214,7 @@ async function deletePost({ id, user }) {
     throw postNotFound();
   }
 
+  await clearPostSummary(id);
   return { postId: updated._id, status: updated.status };
 }
 

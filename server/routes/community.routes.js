@@ -10,5 +10,15 @@ router.get("/:name", optionalAuth, communityController.getCommunityByName);
 router.patch("/:name", requireAuth, communityController.updateCommunity);
 router.post("/:name/join", requireAuth, communityController.joinCommunity);
 router.delete("/:name/join", requireAuth, communityController.leaveCommunity);
+router.get(
+  "/:name/comment-reports",
+  requireAuth,
+  communityController.getCommentReports
+);
 
+router.delete(
+  "/:name/comment-reports/:commentId/:reportId",
+  requireAuth,
+  communityController.dismissCommentReport
+);
 module.exports = router;

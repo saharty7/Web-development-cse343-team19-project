@@ -13,10 +13,14 @@ jest.mock("../models/Community", () => ({
 jest.mock("../models/Membership", () => ({
   distinct: jest.fn(),
 }));
+jest.mock("../services/vote.service", () => ({
+  getUserVotes: jest.fn(),
+}));
 
 const Post = require("../models/Post");
 const Community = require("../models/Community");
 const Membership = require("../models/Membership");
+const { getUserVotes } = require("../services/vote.service");
 const postService = require("../services/post.service");
 
 const authorId = "507f1f77bcf86cd799439011";
@@ -78,6 +82,7 @@ function decodeCursor(cursor) {
 
 beforeEach(() => {
   jest.resetAllMocks();
+  getUserVotes.mockResolvedValue(new Map());
 });
 
 describe("createPost", () => {
@@ -159,6 +164,28 @@ describe("getPostById", () => {
 
     expect(post.isAuthor).toBe(false);
     expect(post.isModerator).toBe(true);
+  });
+
+  test("includes the user's own vote on the post", async () => {
+    Post.findOne.mockReturnValue(findOneChain(populatedPost()));
+    getUserVotes.mockResolvedValue(new Map([[postId, -1]]));
+
+    const post = await postService.getPostById({
+      id: postId,
+      user: { _id: strangerId },
+    });
+
+    expect(getUserVotes).toHaveBeenCalledWith(strangerId, [postId]);
+    expect(post.userVote).toBe(-1);
+  });
+
+  test("guests have no vote and no votes lookup", async () => {
+    Post.findOne.mockReturnValue(findOneChain(populatedPost()));
+
+    const post = await postService.getPostById({ id: postId, user: undefined });
+
+    expect(getUserVotes).not.toHaveBeenCalled();
+    expect(post.userVote).toBe(0);
   });
 
   test("guests are neither author nor moderator", async () => {
@@ -361,6 +388,35 @@ describe("getCommunityPosts", () => {
     expect(result).toEqual({ items: [], nextCursor: null });
   });
 
+  test("adds the user's own vote to each post, 0 when they have not voted", async () => {
+    const voted = listedPost(
+      "507f1f77bcf86cd799439101",
+      5,
+      "2026-12-16T10:00:00.000Z"
+    );
+    const notVoted = listedPost(
+      "507f1f77bcf86cd799439102",
+      2,
+      "2026-12-16T09:00:00.000Z"
+    );
+    Community.findOne.mockResolvedValue({ _id: communityId });
+    Post.find.mockReturnValue(findChain([voted, notVoted]));
+    getUserVotes.mockResolvedValue(new Map([[String(voted._id), 1]]));
+
+    const result = await postService.getCommunityPosts({
+      communityName: "webdev",
+      user: { _id: strangerId },
+      sort: "new",
+      limit: 20,
+    });
+
+    expect(getUserVotes).toHaveBeenCalledWith(strangerId, [
+      voted._id,
+      notVoted._id,
+    ]);
+    expect(result.items.map((item) => item.userVote)).toEqual([1, 0]);
+  });
+
   test("returns a nextCursor when there are more posts", async () => {
     Community.findOne.mockResolvedValue({ _id: communityId });
     const first = "507f1f77bcf86cd7994390a1";
@@ -489,6 +545,43 @@ describe("getFeed", () => {
       userId: authorId,
     });
     expect(Post.find.mock.calls[0][0].communityId).toEqual({ $in: joined });
+  });
+
+  test("adds the user's own vote to each feed post", async () => {
+    const post = listedPost(
+      "507f1f77bcf86cd799439103",
+      4,
+      "2026-12-16T10:00:00.000Z"
+    );
+    Membership.distinct.mockResolvedValue([]);
+    Post.find.mockReturnValue(findChain([post]));
+    getUserVotes.mockResolvedValue(new Map([[String(post._id), -1]]));
+
+    const result = await postService.getFeed({
+      user: { _id: authorId },
+      sort: "new",
+      limit: 20,
+    });
+
+    expect(result.items[0].userVote).toBe(-1);
+  });
+
+  test("guests get userVote 0 without a votes lookup", async () => {
+    const post = listedPost(
+      "507f1f77bcf86cd799439104",
+      4,
+      "2026-12-16T10:00:00.000Z"
+    );
+    Post.find.mockReturnValue(findChain([post]));
+
+    const result = await postService.getFeed({
+      user: undefined,
+      sort: "new",
+      limit: 20,
+    });
+
+    expect(getUserVotes).not.toHaveBeenCalled();
+    expect(result.items[0].userVote).toBe(0);
   });
 
   test("users with no memberships see posts from every community", async () => {

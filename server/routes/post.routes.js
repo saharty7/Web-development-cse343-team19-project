@@ -5,7 +5,11 @@ const { requireAuth, optionalAuth } = require("../middleware/auth");
 const router = express.Router();
 
 router.post("/communities/:name/posts", requireAuth, postController.createPost);
-router.get("/communities/:name/posts", postController.getCommunityPosts);
+router.get(
+  "/communities/:name/posts",
+  optionalAuth,
+  postController.getCommunityPosts
+);
 router.get("/feed", optionalAuth, postController.getFeed);
 router.get("/posts/:id", optionalAuth, postController.getPost);
 router.patch("/posts/:id", requireAuth, postController.updatePost);

@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import VoteButtons from "./VoteButtons";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -7,12 +8,7 @@ export default function PostCard({ post }) {
 
   return (
     <article className="panel flex gap-3 p-4 transition-colors hover:border-muted/50 sm:p-5">
-      {/* Member 5: replace this score column with the vote buttons. */}
-      <div className="w-10 shrink-0 pt-1 text-center">
-        <p className="text-sm font-bold text-ink" title="Score">
-          {post.score ?? 0}
-        </p>
-      </div>
+      <VoteButtons post={post} />
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">

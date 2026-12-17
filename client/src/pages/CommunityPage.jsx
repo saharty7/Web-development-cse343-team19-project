@@ -21,6 +21,7 @@ import {
   updateCommunity,
 } from "../api/communities";
 import CommunityIcon from "../components/CommunityIcon";
+import VoteButtons from "../components/VoteButtons";
 import { useAuth } from "../hooks/useAuth";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
@@ -70,57 +71,57 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
   const isRemoved = post.status === "removed" || post.status === "deleted";
 
   return (
-    <article className="panel p-4 transition-colors hover:border-muted/50 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link
-            to={`/user/${encodeURIComponent(authorName)}`}
-            className="font-bold text-ink hover:underline"
-          >
-            u/{authorName}
-          </Link>
-          {post.createdAt && (
-            <>
-              <span aria-hidden="true">·</span>
-              <time dateTime={post.createdAt}>
-                {dateFormat.format(new Date(post.createdAt))}
-              </time>
-            </>
+    <article className="panel flex gap-3 p-4 transition-colors hover:border-muted/50 sm:p-5">
+      <VoteButtons post={post} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              to={`/user/${encodeURIComponent(authorName)}`}
+              className="font-bold text-ink hover:underline"
+            >
+              u/{authorName}
+            </Link>
+            {post.createdAt && (
+              <>
+                <span aria-hidden="true">·</span>
+                <time dateTime={post.createdAt}>
+                  {dateFormat.format(new Date(post.createdAt))}
+                </time>
+              </>
+            )}
+          </div>
+          {isModerator && modMode && !isRemoved && (
+            <button
+              type="button"
+              disabled={isRemoving}
+              onClick={() => onRemove(post._id)}
+              className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
+            >
+              {isRemoving ? "Removing…" : "Remove (Mod)"}
+            </button>
           )}
         </div>
-        {isModerator && modMode && !isRemoved && (
-          <button
-            type="button"
-            disabled={isRemoving}
-            onClick={() => onRemove(post._id)}
-            className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
-          >
-            {isRemoving ? "Removing…" : "Remove (Mod)"}
-          </button>
-        )}
-      </div>
 
-      <Link to={`/posts/${post._id}`} className="mt-2 block">
-        <h2 className="break-words text-lg font-bold text-ink hover:text-brand">
-          {post.title}
-        </h2>
-        {post.body && (
-          <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/90">
-            {post.body}
-          </p>
-        )}
-      </Link>
-
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
-        <span className="rounded-full bg-cream px-3 py-1 text-ink">
-          Score: {post.score ?? 0}
-        </span>
-        <Link
-          to={`/posts/${post._id}`}
-          className="rounded-full bg-cream px-3 py-1 hover:bg-sand/60"
-        >
-          {post.commentCount ?? 0} comments
+        <Link to={`/posts/${post._id}`} className="mt-2 block">
+          <h2 className="break-words text-lg font-bold text-ink hover:text-brand">
+            {post.title}
+          </h2>
+          {post.body && (
+            <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/90">
+              {post.body}
+            </p>
+          )}
         </Link>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
+          <Link
+            to={`/posts/${post._id}`}
+            className="rounded-full bg-cream px-3 py-1 hover:bg-sand/60"
+          >
+            {post.commentCount ?? 0} comments
+          </Link>
+        </div>
       </div>
     </article>
   );

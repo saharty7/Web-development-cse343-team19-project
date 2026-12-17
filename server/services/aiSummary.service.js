@@ -1,7 +1,6 @@
-const Anthropic = require("@anthropic-ai/sdk");
 const AppError = require("../errors/AppError");
 
-const DEFAULT_MODEL = "claude-haiku-5-5";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_TIMEOUT_MS = 15000;
 const MAX_TITLE_CHARS = 300;
 const MAX_BODY_CHARS = 8000;
@@ -41,8 +40,8 @@ function getTimeoutMs() {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_TIMEOUT_MS;
 }
 
-function createAnthropicProvider() {
-  const apiKey = process.env.AI_API_KEY || process.env.ANTHROPIC_API_KEY;
+function createGeminiProvider() {
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw new AppError(
       "AI_UNAVAILABLE",
@@ -51,29 +50,39 @@ function createAnthropicProvider() {
     );
   }
 
-  const client = new Anthropic({ apiKey });
-  const model = process.env.AI_MODEL || DEFAULT_MODEL;
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
 
   return {
     async generate({ system, user, signal }) {
-      const response = await client.messages.create(
-        {
-          model,
-          max_tokens: 300,
-          system,
-          messages: [{ role: "user", content: user }],
-        },
-        { signal }
-      );
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: system }] },
+          contents: [{ role: "user", parts: [{ text: user }] }],
+          generationConfig: { maxOutputTokens: 300 },
+        }),
+        signal,
+      });
 
-      const textBlock = response?.content?.find((b) => b.type === "text");
-      return textBlock?.text?.trim() || "";
+      if (!response.ok) {
+        throw new Error(`Gemini API returned HTTP ${response.status}`);
+      }
+
+      const payload = await response.json();
+      const text = payload?.candidates?.[0]?.content?.parts
+        ?.filter((part) => typeof part.text === "string")
+        .map((part) => part.text)
+        .join("\n")
+        .trim();
+      return text || "";
     },
   };
 }
 
 async function summarizePost({ title, body }, provider = null) {
-  const activeProvider = provider || createAnthropicProvider();
+  const activeProvider = provider || createGeminiProvider();
   const timeoutMs = getTimeoutMs();
   const controller = new AbortController();
 
@@ -130,10 +139,11 @@ async function summarizePost({ title, body }, provider = null) {
 
 module.exports = {
   DEFAULT_MODEL,
-  MAX_TITLE_CHARS,
   MAX_BODY_CHARS,
+  MAX_TITLE_CHARS,
   SYSTEM_PROMPT,
-  truncateText,
   buildUserPrompt,
+  createGeminiProvider,
   summarizePost,
+  truncateText,
 };

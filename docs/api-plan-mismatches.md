@@ -15,4 +15,4 @@ The consolidated `docs/openapi.yaml` and `docs/postman_collection.json` are coor
 
 ## Environment compatibility
 
-The service preserves the team's `ANTHROPIC_API_KEY` variable and also accepts `AI_API_KEY`. `AI_MODEL`, `AI_TIMEOUT_MS`, `AI_RATE_LIMIT_MAX`, and `AI_RATE_LIMIT_WINDOW_MS` are documented in `server/.env.example`.
+The service uses the server-only `GEMINI_API_KEY` and `GEMINI_MODEL` variables. `AI_TIMEOUT_MS`, `AI_RATE_LIMIT_MAX`, and `AI_RATE_LIMIT_WINDOW_MS` are documented in `server/.env.example`; the default model is the free-tier `gemini-3.5-flash-lite`.

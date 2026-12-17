@@ -3,7 +3,7 @@ const Comment = require("../models/Comment");
 const Post = require("../models/Post");
 const Community = require("../models/Community");
 const canModerate = require("../utils/canModerate");
-
+const User = require("../models/User");
 function createHttpError(status, code, message) {
   const err = new Error(message);
   err.status = status;
@@ -175,7 +175,7 @@ async function deleteComment({ commentId, userId }) {
       if (isMod) {
         const updated = await Comment.findOneAndUpdate(
           { _id: commentId, status: "active" },
-          { $set: { status: "removed", body: "[removed]" } },
+          { $set: { status: "removed", body: "[Deleted by mod]" } },
           { returnDocument: "after", session }
         );
         if (!updated) {
@@ -307,26 +307,160 @@ async function reportComment({ commentId, userId, reason }) {
     throw createHttpError(400, "INVALID_ID", "Invalid comment ID");
   }
 
-  const comment = await Comment.findById(commentId).select("+reports");
-  if (!comment || comment.status !== "active") {
+  const updated = await Comment.findOneAndUpdate(
+    {
+      _id: commentId,
+      status: "active",
+      "reports.userId": { $ne: userId },
+    },
+    { $push: { reports: { userId, reason } } },
+    { returnDocument: "after", select: "_id" }
+  );
+
+  if (updated) {
+    return { message: "Comment reported" };
+  }
+
+  const exists = await Comment.exists({
+    _id: commentId,
+    status: "active",
+  });
+
+  if (!exists) {
     throw createHttpError(404, "NOT_FOUND", "Comment not found");
   }
 
-  const alreadyReported = comment.reports.some(
-    (r) => r.userId.toString() === userId
+  throw createHttpError(
+    409,
+    "ALREADY_REPORTED",
+    "You have already reported this comment"
   );
-  if (alreadyReported) {
+}
+
+async function getCommunityCommentReports({ userId, name }) {
+  const community = await Community.findOne({ name });
+
+  if (!community) {
+    throw createHttpError(404, "COMMUNITY_NOT_FOUND", "Community not found");
+  }
+
+  if (!canModerate(userId, community)) {
     throw createHttpError(
-      409,
-      "ALREADY_REPORTED",
-      "You have already reported this comment"
+      403,
+      "FORBIDDEN",
+      "Only the community creator can review reports"
     );
   }
 
-  comment.reports.push({ userId, reason });
-  await comment.save();
+  const posts = await Post.find({ communityId: community._id })
+    .select("_id title")
+    .lean();
 
-  return { message: "Comment reported" };
+  if (posts.length === 0) {
+    return [];
+  }
+
+  const postById = new Map(
+    posts.map((post) => [post._id.toString(), post])
+  );
+
+  const comments = await Comment.find({
+    postId: { $in: posts.map((post) => post._id) },
+    status: "active",
+    "reports.0": { $exists: true },
+  })
+    .select("+reports postId authorId body createdAt")
+    .populate("authorId", "username")
+    .lean();
+
+  const reporterIds = [
+    ...new Set(
+      comments.flatMap((comment) =>
+        (comment.reports || [])
+          .map((report) => report.userId?.toString())
+          .filter(Boolean)
+      )
+    ),
+  ];
+
+  const reporters = reporterIds.length
+    ? await User.find({ _id: { $in: reporterIds } })
+        .select("_id username")
+        .lean()
+    : [];
+
+  const usernameById = new Map(
+    reporters.map((reporter) => [
+      reporter._id.toString(),
+      reporter.username,
+    ])
+  );
+
+  return comments
+    .flatMap((comment) =>
+      (comment.reports || []).map((report) => ({
+        commentId: comment._id,
+        reportId: report._id,
+        body: comment.body,
+        commentAuthor: comment.authorId?.username || "member",
+        reporter:
+          usernameById.get(report.userId?.toString()) || "member",
+        reason: report.reason,
+        reportedAt: report.createdAt,
+        postTitle:
+          postById.get(comment.postId.toString())?.title || "Post",
+      }))
+    )
+    .sort(
+      (a, b) => new Date(b.reportedAt) - new Date(a.reportedAt)
+    );
+}
+
+async function dismissCommentReport({
+  userId,
+  name,
+  commentId,
+  reportId,
+}) {
+  if (
+    !mongoose.isValidObjectId(commentId) ||
+    !mongoose.isValidObjectId(reportId)
+  ) {
+    throw createHttpError(400, "INVALID_ID", "Invalid report ID");
+  }
+
+  const community = await Community.findOne({ name });
+
+  if (!community) {
+    throw createHttpError(404, "COMMUNITY_NOT_FOUND", "Community not found");
+  }
+
+  if (!canModerate(userId, community)) {
+    throw createHttpError(
+      403,
+      "FORBIDDEN",
+      "Only the community creator can review reports"
+    );
+  }
+
+  const postIds = await Post.find({
+    communityId: community._id,
+  }).distinct("_id");
+
+  const result = await Comment.updateOne(
+    {
+      _id: commentId,
+      postId: { $in: postIds },
+      "reports._id": reportId,
+    },
+    { $pull: { reports: { _id: reportId } } }
+  );
+
+  if (!result.modifiedCount) {
+    throw createHttpError(404, "NOT_FOUND", "Report not found");
+  }
+
+  return { message: "Report dismissed" };
 }
 
 module.exports = {
@@ -336,4 +470,6 @@ module.exports = {
   deleteComment,
   voteComment,
   reportComment,
+  getCommunityCommentReports,
+  dismissCommentReport,
 };

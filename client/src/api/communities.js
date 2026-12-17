@@ -73,3 +73,21 @@ export async function removePostAsModerator(postId) {
   const response = await api.delete(`/posts/${encodeURIComponent(postId)}`);
   return response.data;
 }
+
+export async function getCommentReports(name) {
+  const response = await api.get(
+    `${communityPath(name)}/comment-reports`
+  );
+  return response.data.reports;
+}
+
+export async function dismissCommentReport({
+  name,
+  commentId,
+  reportId,
+}) {
+  const response = await api.delete(
+    `${communityPath(name)}/comment-reports/${commentId}/${reportId}`
+  );
+  return response.data;
+}

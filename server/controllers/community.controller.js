@@ -1,4 +1,5 @@
 const communityService = require("../services/community.service");
+const commentService = require("../services/commentService");
 const {
   createCommunitySchema,
   updateCommunitySchema,
@@ -14,6 +15,7 @@ function getUserId(req) {
 async function createCommunity(req, res, next) {
   try {
     const userId = getUserId(req);
+
     if (!userId) {
       return res.status(401).json({
         error: {
@@ -24,6 +26,7 @@ async function createCommunity(req, res, next) {
     }
 
     const parsed = createCommunitySchema.safeParse(req.body || {});
+
     if (!parsed.success) {
       return res.status(400).json({
         error: {
@@ -79,6 +82,7 @@ async function getCommunityByName(req, res, next) {
 async function updateCommunity(req, res, next) {
   try {
     const userId = getUserId(req);
+
     if (!userId) {
       return res.status(401).json({
         error: {
@@ -89,6 +93,7 @@ async function updateCommunity(req, res, next) {
     }
 
     const parsed = updateCommunitySchema.safeParse(req.body || {});
+
     if (!parsed.success) {
       return res.status(400).json({
         error: {
@@ -114,6 +119,7 @@ async function updateCommunity(req, res, next) {
 async function joinCommunity(req, res, next) {
   try {
     const userId = getUserId(req);
+
     if (!userId) {
       return res.status(401).json({
         error: {
@@ -135,6 +141,7 @@ async function joinCommunity(req, res, next) {
 async function leaveCommunity(req, res, next) {
   try {
     const userId = getUserId(req);
+
     if (!userId) {
       return res.status(401).json({
         error: {
@@ -153,6 +160,34 @@ async function leaveCommunity(req, res, next) {
   }
 }
 
+async function getCommentReports(req, res, next) {
+  try {
+    const reports = await commentService.getCommunityCommentReports({
+      userId: getUserId(req),
+      name: req.params.name.trim(),
+    });
+
+    return res.status(200).json({ reports });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function dismissCommentReport(req, res, next) {
+  try {
+    const result = await commentService.dismissCommentReport({
+      userId: getUserId(req),
+      name: req.params.name.trim(),
+      commentId: req.params.commentId,
+      reportId: req.params.reportId,
+    });
+
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   createCommunity,
   listCommunities,
@@ -160,4 +195,6 @@ module.exports = {
   updateCommunity,
   joinCommunity,
   leaveCommunity,
+  getCommentReports,
+  dismissCommentReport,
 };

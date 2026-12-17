@@ -48,4 +48,8 @@ const activityQuery = z.strictObject({
     .optional(),
 });
 
-module.exports = { profile, updateProfile, activityQuery };
+const votedPostsQuery = activityQuery.extend({
+  direction: z.enum(["up", "down"]),
+});
+
+module.exports = { profile, updateProfile, activityQuery, votedPostsQuery };

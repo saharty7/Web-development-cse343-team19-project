@@ -22,6 +22,7 @@ describe("combined API documentation", () => {
       "/posts/{postId}/comments",
       "/posts/{id}/vote",
       "/search",
+      "/users/me/votes",
     ]) {
       expect(res.body.paths).toHaveProperty(route);
     }

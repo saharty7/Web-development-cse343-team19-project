@@ -115,6 +115,46 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '500':
           $ref: '#/components/responses/ServerError'
+  /users/me/votes:
+    get:
+      tags:
+        - Voting & Search
+      summary: List the posts the signed-in user upvoted or downvoted
+      description: >-
+        Newest vote first. Only the signed-in user can read their own votes. Each post has the same shape as in the
+        feed, and userVote is 1 for direction up or -1 for direction down. Removed and deleted posts are left out.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: direction
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - up
+              - down
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of voted posts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        '400':
+          description: Missing or invalid direction, limit or cursor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /users/{username}:
     parameters:
       - $ref: '#/components/parameters/Username'

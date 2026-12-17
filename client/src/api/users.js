@@ -13,6 +13,18 @@ export async function getActivity(username, tab, cursor, signal) {
     .data;
 }
 
+// Posts the signed-in user upvoted or downvoted (direction: "up" or "down").
+export async function getVotedPosts(direction, cursor, signal) {
+  const response = await api.get("/users/me/votes", {
+    params: { direction, cursor },
+    signal,
+  });
+  return {
+    items: response.data.items ?? [],
+    nextCursor: response.data.nextCursor ?? null,
+  };
+}
+
 export async function updateProfile(fields) {
   return (await api.patch("/users/me", fields)).data.user;
 }

@@ -20,6 +20,7 @@ jest.mock("../middleware/auth", () => {
 const app = require("../app");
 const Post = require("../models/Post");
 const Vote = require("../models/Vote");
+const Community = require("../models/Community");
 const {
   findMismatches,
   fixMismatches,
@@ -68,6 +69,31 @@ describe("PUT /api/posts/:id/vote validation", () => {
 
     expect(missing.statusCode).toBe(400);
     expect(extra.statusCode).toBe(400);
+  });
+});
+
+const getVoted = (userId, query = "direction=up") =>
+  request(app).get(`/api/users/me/votes?${query}`).set("x-test-user", userId);
+
+describe("GET /api/users/me/votes validation", () => {
+  test("rejects a request without a token", async () => {
+    const res = await request(app).get("/api/users/me/votes?direction=up");
+
+    expect(res.statusCode).toBe(401);
+  });
+
+  test.each([
+    [""],
+    ["direction=sideways"],
+    ["direction=up&limit=0"],
+    ["direction=up&limit=51"],
+    ["direction=up&extra=1"],
+    ["direction=up&cursor=not-a-real-cursor"],
+  ])("rejects the query %p", async (query) => {
+    const res = await getVoted(newId(), query);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 });
 
@@ -202,6 +228,97 @@ describeMongo("voting against MongoDB", () => {
     expect(res.statusCode).toBe(404);
     expect(await Vote.countDocuments({ postId: post.id })).toBe(0);
     expect(await scoreOf(post.id)).toBe(0);
+  });
+
+  describe("voted posts for the profile tabs", () => {
+    let community;
+
+    beforeAll(async () => {
+      community = await Community.create({
+        name: `voted_${randomUUID().replaceAll("-", "").slice(0, 10)}`,
+        creatorId: newId(),
+      });
+    });
+
+    const createListedPost = (fields = {}) =>
+      createPost({ communityId: community._id, ...fields });
+
+    const titles = (res) => res.body.items.map((item) => item.title);
+
+    test("lists only my upvotes, newest vote first", async () => {
+      const me = newId();
+      const other = newId();
+      const first = await createListedPost({ title: "first" });
+      const second = await createListedPost({ title: "second" });
+      const downvoted = await createListedPost({ title: "downvoted" });
+      const notMine = await createListedPost({ title: "not mine" });
+      await sendVote(me, first.id, { value: 1 });
+      await sendVote(me, second.id, { value: 1 });
+      await sendVote(me, downvoted.id, { value: -1 });
+      await sendVote(other, notMine.id, { value: 1 });
+
+      const up = await getVoted(me, "direction=up");
+      const down = await getVoted(me, "direction=down");
+
+      expect(up.statusCode).toBe(200);
+      expect(titles(up)).toEqual(["second", "first"]);
+      expect(up.body.items[0]).toMatchObject({
+        userVote: 1,
+        score: 1,
+        community: { name: community.name },
+      });
+      expect(up.body.nextCursor).toBeNull();
+      expect(titles(down)).toEqual(["downvoted"]);
+      expect(down.body.items[0].userVote).toBe(-1);
+    });
+
+    test("a removed or switched vote moves out of the old list", async () => {
+      const me = newId();
+      const removed = await createListedPost({ title: "removed" });
+      const switched = await createListedPost({ title: "switched" });
+      await sendVote(me, removed.id, { value: 1 });
+      await sendVote(me, removed.id, { value: 0 });
+      await sendVote(me, switched.id, { value: 1 });
+      await sendVote(me, switched.id, { value: -1 });
+
+      const up = await getVoted(me, "direction=up");
+      const down = await getVoted(me, "direction=down");
+
+      expect(titles(up)).toEqual([]);
+      expect(titles(down)).toEqual(["switched"]);
+    });
+
+    test("posts that are no longer active are left out", async () => {
+      const me = newId();
+      const visible = await createListedPost({ title: "visible" });
+      const gone = await createListedPost({ title: "gone" });
+      await sendVote(me, visible.id, { value: 1 });
+      await sendVote(me, gone.id, { value: 1 });
+      await Post.updateOne({ _id: gone.id }, { status: "removed" });
+
+      const res = await getVoted(me);
+
+      expect(titles(res)).toEqual(["visible"]);
+    });
+
+    test("pages through the votes without repeats", async () => {
+      const me = newId();
+      for (const title of ["a", "b", "c"]) {
+        const post = await createListedPost({ title });
+        await sendVote(me, post.id, { value: 1 });
+      }
+
+      const page1 = await getVoted(me, "direction=up&limit=2");
+      const page2 = await getVoted(
+        me,
+        `direction=up&limit=2&cursor=${page1.body.nextCursor}`
+      );
+
+      expect(titles(page1)).toEqual(["c", "b"]);
+      expect(page1.body.nextCursor).toEqual(expect.any(String));
+      expect(titles(page2)).toEqual(["a"]);
+      expect(page2.body.nextCursor).toBeNull();
+    });
   });
 
   test("simultaneous identical upvotes count once", async () => {

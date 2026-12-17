@@ -8,17 +8,19 @@ import {
   useParams,
   useSearchParams,
 } from "react-router-dom";
-import { getActivity, getProfile } from "../api/users";
+import { getActivity, getProfile, getVotedPosts } from "../api/users";
 import Avatar from "../components/Avatar";
+import PostCard from "../components/PostCard";
 import { useAuth } from "../hooks/useAuth";
 
 const publicTabs = ["Overview", "Posts", "Comments"];
 const ownerTabs = ["Saved", "Upvoted", "Downvoted"];
 const placeholders = {
   saved: "Saved items will appear here when saving is available.",
-  upvoted: "Upvoted posts will appear here when voting is available.",
-  downvoted: "Downvoted posts will appear here when voting is available.",
 };
+// Only the owner sees these tabs, so they wait for the session to load.
+const ownerTabIds = ["saved", "upvoted", "downvoted"];
+const voteDirections = { upvoted: "up", downvoted: "down" };
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
 function useActivity(username, type) {
@@ -77,13 +79,63 @@ function ActivityList({ items, username }) {
             <h2 className="break-words text-lg font-bold">{item.title}</h2>
           )}
           {item.body && (
-        <div className="space-y-1.5 break-words text-sm leading-relaxed [&_a]:text-brand [&_a]:underline [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_em]:italic [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_strong]:font-bold">
-          <Markdown remarkPlugins={[remarkGfm]}>{item.body}</Markdown>
-        </div>
-      )}
+            <div className="space-y-1.5 break-words text-sm leading-relaxed [&_a]:text-brand [&_a]:underline [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_em]:italic [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_strong]:font-bold">
+              <Markdown remarkPlugins={[remarkGfm]}>{item.body}</Markdown>
+            </div>
+          )}
         </li>
       ))}
     </ul>
+  );
+}
+
+function VotedPosts({ direction, userId }) {
+  const label = direction === "up" ? "upvoted" : "downvoted";
+  const votes = useInfiniteQuery({
+    queryKey: ["profile-votes", direction, userId],
+    queryFn: ({ pageParam, signal }) =>
+      getVotedPosts(direction, pageParam, signal),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    retry: false,
+  });
+
+  if (votes.isPending)
+    return (
+      <p role="status" className="px-3 py-6 text-muted">
+        Loading {label} posts…
+      </p>
+    );
+  if (votes.isError)
+    return (
+      <ActivityError label={`${label} posts`} onRetry={() => votes.refetch()} />
+    );
+
+  const posts = votes.data.pages.flatMap((page) => page.items);
+  if (!posts.length)
+    return (
+      <ActivityState
+        title={`No ${label} posts yet.`}
+        description={`Posts you ${direction === "up" ? "upvote" : "downvote"} will show up here. Only you can see this tab.`}
+      />
+    );
+
+  return (
+    <div className="space-y-3 py-3">
+      {posts.map((post) => (
+        <PostCard key={post._id} post={post} />
+      ))}
+      {votes.hasNextPage && (
+        <button
+          type="button"
+          className="button-secondary mx-auto block"
+          disabled={votes.isFetchingNextPage}
+          onClick={() => votes.fetchNextPage()}
+        >
+          {votes.isFetchingNextPage ? "Loading…" : `Load more ${label} posts`}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -232,7 +284,7 @@ export default function ProfilePage() {
     : "overview";
   const waitingForOwner = Boolean(
     requestedTab &&
-    Object.hasOwn(placeholders, requestedTab) &&
+    ownerTabIds.includes(requestedTab) &&
     (isLoading || restoreError)
   );
 
@@ -354,6 +406,8 @@ export default function ProfilePage() {
         </nav>
         {tab === "overview" ? (
           <Overview username={user.username} />
+        ) : Object.hasOwn(voteDirections, tab) ? (
+          <VotedPosts direction={voteDirections[tab]} userId={user._id} />
         ) : Object.hasOwn(placeholders, tab) ? (
           <ActivityState
             title={`${tabs.find((label) => label.toLowerCase() === tab)} activity`}

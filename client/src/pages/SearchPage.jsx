@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { searchAll } from "../api/search";
 import Avatar from "../components/Avatar";
+import CommunityIcon from "../components/CommunityIcon";
 
 const tabs = [
   { id: "all", label: "All", type: undefined },
@@ -55,14 +56,14 @@ function Loading() {
 }
 
 function CommunityResult({ community }) {
-  const { name, description, memberCount } = community;
+  const { name, description, memberCount, iconUrl } = community;
   return (
     <li>
       <Link
         to={`/r/${encodeURIComponent(name)}`}
         className="flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-cream"
       >
-        <Avatar username={name} />
+        <CommunityIcon name={name} iconUrl={iconUrl} size="base" />
         <span className="min-w-0">
           <span className="block break-all font-semibold">r/{name}</span>
           <span className="block text-xs text-muted">

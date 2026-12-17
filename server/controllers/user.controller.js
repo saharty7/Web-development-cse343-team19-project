@@ -1,5 +1,6 @@
 const users = require("../services/user.service");
 const { listActivity } = require("../services/profileActivity.service");
+const { listVotedPosts } = require("../services/userVotes.service");
 
 async function getProfile(req, res) {
   const account = await users.findPublicUser(req.validated.params.username);
@@ -31,4 +32,17 @@ async function getComments(req, res) {
   );
 }
 
-module.exports = { getProfile, updateProfile, getPosts, getComments };
+async function getVotedPosts(req, res) {
+  const { direction, ...page } = req.validated.query;
+  res
+    .set("Cache-Control", "no-store")
+    .json(await listVotedPosts(req.user._id, direction, page));
+}
+
+module.exports = {
+  getProfile,
+  updateProfile,
+  getPosts,
+  getComments,
+  getVotedPosts,
+};

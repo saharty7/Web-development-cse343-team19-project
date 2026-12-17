@@ -8,6 +8,7 @@ import { useSummarizePost } from "../hooks/useSummarizePost";
 import SummarizeButton from "../components/ai/SummarizeButton";
 import SummaryLoader from "../components/ai/SummaryLoader";
 import SummaryCard from "../components/ai/SummaryCard";
+import VoteButtons from "../components/VoteButtons";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -136,12 +137,7 @@ export default function PostPage() {
   return (
     <>
       <article className="panel flex gap-3 p-4 sm:p-5">
-        {/* Member 5: replace this score column with the vote buttons. */}
-        <div className="w-10 shrink-0 text-center">
-          <p className="text-sm font-bold text-ink" title="Score">
-            {post.score ?? 0}
-          </p>
-        </div>
+        <VoteButtons post={post} />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
@@ -179,21 +175,28 @@ export default function PostPage() {
               <SummarizeButton
                 onClick={() => summarizeMutation.mutate()}
                 isLoading={summarizeMutation.isPending}
-                hasSummary={Boolean(summarizeMutation.data?.summary?.text || post.summary?.text)}
+                hasSummary={Boolean(
+                  summarizeMutation.data?.summary?.text || post.summary?.text
+                )}
               />
             ) : (
-              <Link className="button-secondary" to="/login">Log in to summarize</Link>
+              <Link className="button-secondary" to="/login">
+                Log in to summarize
+              </Link>
             )}
           </div>
           {summarizeMutation.isPending && <SummaryLoader />}
           {summarizeMutation.error && (
             <p role="alert" className="notice-error mt-3">
-              {summarizeMutation.error.response?.data?.error?.message || "Could not generate a summary right now."}
+              {summarizeMutation.error.response?.data?.error?.message ||
+                "Could not generate a summary right now."}
             </p>
           )}
           <SummaryCard
             summary={summarizeMutation.data?.summary || post.summary}
-            cached={Boolean(summarizeMutation.data?.cached ?? post.summary?.text)}
+            cached={Boolean(
+              summarizeMutation.data?.cached ?? post.summary?.text
+            )}
           />
 
           {actionError && (

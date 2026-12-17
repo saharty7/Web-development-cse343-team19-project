@@ -36,16 +36,19 @@ async function findMatches(Model, field, text, { select, sort }) {
 
 async function findCommunities(text) {
   const communities = await findMatches(Community, "name", text, {
-    select: "name description memberCount",
+    select: "name description memberCount iconUrl",
     sort: { memberCount: -1, name: 1 },
   });
 
-  return communities.map(({ _id, name, description, memberCount }) => ({
-    _id,
-    name,
-    description: description ?? "",
-    memberCount,
-  }));
+  return communities.map(
+    ({ _id, name, description, memberCount, iconUrl }) => ({
+      _id,
+      name,
+      description: description ?? "",
+      memberCount,
+      iconUrl: iconUrl ?? "",
+    })
+  );
 }
 
 async function findUsers(text) {

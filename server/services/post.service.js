@@ -3,6 +3,7 @@ const Community = require("../models/Community");
 const Membership = require("../models/Membership");
 const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
+const { getUserVotes } = require("./vote.service");
 const canModerate = require("../utils/canModerate");
 const { clearPostSummary } = require("./postSummary.service");
 
@@ -87,7 +88,22 @@ async function createPost({ user, communityName, title, body }) {
   };
 }
 
-async function listPosts({ filter, sort, cursor, limit }) {
+// Adds the signed-in user's own vote (1, -1 or 0) to each post.
+async function withUserVotes(user, posts) {
+  const votes = user
+    ? await getUserVotes(
+        user._id,
+        posts.map((post) => post._id)
+      )
+    : new Map();
+
+  return posts.map((post) => ({
+    ...post,
+    userVote: votes.get(String(post._id)) ?? 0,
+  }));
+}
+
+async function listPosts({ filter, sort, cursor, limit, user }) {
   const query = { ...filter, status: "active" };
   if (cursor) {
     Object.assign(query, afterCursor(sort, decodeCursor(sort, cursor)));
@@ -105,12 +121,12 @@ async function listPosts({ filter, sort, cursor, limit }) {
   const page = hasMore ? posts.slice(0, limit) : posts;
 
   return {
-    items: page.map(formatPost),
+    items: await withUserVotes(user, page.map(formatPost)),
     nextCursor: hasMore ? encodeCursor(sort, page[page.length - 1]) : null,
   };
 }
 
-async function getCommunityPosts({ communityName, sort, cursor, limit }) {
+async function getCommunityPosts({ communityName, user, sort, cursor, limit }) {
   const community = await Community.findOne({ name: communityName });
 
   if (!community) {
@@ -122,6 +138,7 @@ async function getCommunityPosts({ communityName, sort, cursor, limit }) {
     sort,
     cursor,
     limit,
+    user,
   });
 }
 
@@ -137,7 +154,7 @@ async function getFeed({ user, sort, cursor, limit }) {
     }
   }
 
-  return listPosts({ filter, sort, cursor, limit });
+  return listPosts({ filter, sort, cursor, limit, user });
 }
 
 async function getPostById({ id, user }) {
@@ -154,8 +171,10 @@ async function getPostById({ id, user }) {
     throw new AppError("POST_NOT_FOUND", "Post not found", 404);
   }
 
+  const [formatted] = await withUserVotes(user, [formatPost(post)]);
+
   return {
-    ...formatPost(post),
+    ...formatted,
     isAuthor: Boolean(user) && String(post.authorId?._id) === String(user._id),
     isModerator: canModerate(user, post.communityId),
   };
@@ -219,6 +238,8 @@ async function deletePost({ id, user }) {
 }
 
 module.exports = {
+  AUTHOR_FIELDS,
+  formatPost,
   createPost,
   getCommunityPosts,
   getFeed,

@@ -44,6 +44,7 @@ async function getCommunityPosts(req, res, next) {
 
     const result = await postService.getCommunityPosts({
       communityName: req.params.name.trim(),
+      user: req.user,
       sort,
       cursor,
       limit,

@@ -268,6 +268,7 @@ describeMongo("searching against MongoDB", () => {
     expect(Object.keys(community.body.communities[0]).sort()).toEqual([
       "_id",
       "description",
+      "iconUrl",
       "memberCount",
       "name",
     ]);

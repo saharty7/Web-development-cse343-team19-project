@@ -1,3 +1,5 @@
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   dismissCommentReport,
@@ -27,7 +29,8 @@ export default function CommentReportsPanel({ communityName }) {
       queryClient.invalidateQueries({
         queryKey: ["community-posts", communityName],
       });
-    queryClient.invalidateQueries({ queryKey: ["comments"] });},
+      queryClient.invalidateQueries({ queryKey: ["comments"] });
+    },
   });
 
   return (
@@ -81,9 +84,9 @@ export default function CommentReportsPanel({ communityName }) {
               {report.postTitle} · u/{report.commentAuthor}
             </p>
 
-            <p className="mt-1 whitespace-pre-wrap break-words text-xs text-ink">
-              {report.body}
-            </p>
+            <div className="mt-1 break-words text-xs text-ink [&_a]:text-brand [&_a]:underline [&_img]:mt-2 [&_img]:max-h-60 [&_img]:max-w-full [&_img]:rounded-lg">
+              <Markdown remarkPlugins={[remarkGfm]}>{report.body}</Markdown>
+            </div>
 
             <p className="mt-1 text-xs text-muted">
               Reported by u/{report.reporter}: {report.reason}

@@ -23,10 +23,7 @@ jest.mock("../middleware/auth", () => ({
       return next();
     } catch {
       return res.status(401).json({
-        error: {
-          code: "INVALID_TOKEN",
-          message: "Invalid token",
-        },
+        error: { code: "INVALID_TOKEN", message: "Invalid token" },
       });
     }
   },
@@ -320,16 +317,10 @@ describe("Comments API", () => {
   });
 
   test("POST /api/comments/:id/report records a report and blocks duplicates", async () => {
-    const mockDoc = {
-      _id: commentId,
-      status: "active",
-      reports: [],
-      save: jest.fn().mockResolvedValue(true),
-    };
-
-    Comment.findById.mockReturnValue({
-      select: jest.fn().mockResolvedValue(mockDoc),
-    });
+    Comment.findOneAndUpdate
+      .mockResolvedValueOnce({ _id: commentId })
+      .mockResolvedValueOnce(null);
+    Comment.exists.mockResolvedValue({ _id: commentId });
 
     const first = await request(app)
       .post(`/api/comments/${commentId}/report`)
@@ -344,5 +335,26 @@ describe("Comments API", () => {
       .send({ reason: "Spam link" });
 
     expect(second.statusCode).toBe(409);
+
+    expect(Comment.findOneAndUpdate).toHaveBeenNthCalledWith(
+      1,
+      {
+        _id: commentId,
+        status: "active",
+        "reports.userId": { $ne: userId },
+      },
+      {
+        $push: {
+          reports: {
+            userId,
+            reason: "Spam link",
+          },
+        },
+      },
+      {
+        returnDocument: "after",
+        select: "_id",
+      }
+    );
   });
 });

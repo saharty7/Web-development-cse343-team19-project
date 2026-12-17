@@ -175,7 +175,7 @@ async function deleteComment({ commentId, userId }) {
       if (isMod) {
         const updated = await Comment.findOneAndUpdate(
           { _id: commentId, status: "active" },
-          { $set: { status: "removed", body: "[Deleted by mod]" } },
+          { $set: { status: "removed", body: "[removed]" } },
           { returnDocument: "after", session }
         );
         if (!updated) {

@@ -1,6 +1,12 @@
+import ProfileLink from "../components/ProfileLink";
+import { SafetyButton } from "../components/UserSafety";
+import { ProfileShowcase } from "../components/ProfileRewards";
+import ZoomImage from "../components/ZoomImage";
+import { useConfirm } from "../hooks/useConfirm";
+import Skeleton from "../components/Skeleton";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   deleteMessage,
   editMessage,
@@ -208,9 +214,9 @@ function Attachment({ message }) {
 
   if (!url) return <p className="mt-2 text-xs text-muted">Loading attachment…</p>;
   if (message.type === "image")
-    return <img src={url} alt="Shared image" className="mt-2 max-h-80 max-w-full rounded-xl object-contain" />;
+    return <ZoomImage src={url} alt="Shared image" className="mt-2 max-h-80 max-w-full rounded-xl object-contain" />;
   if (message.type === "video")
-    return <video src={url} controls preload="metadata" className="mt-2 max-h-80 max-w-full rounded-xl" aria-label="Shared video" />;
+    return <ZoomImage video src={url} className="max-h-80 max-w-full rounded-xl" alt="Shared video" />;
   return <a className="text-link mt-2 inline-block" href={url} download={message.attachmentId?.filename || "shared-file"}>Download {message.attachmentId?.filename || "shared file"}</a>;
 }
 
@@ -430,7 +436,7 @@ function MessageBubble({ message, own, onEdit, onDelete, onReact, themeClass, re
       ) : (
         <>
           {message.body && <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>}
-          {message.type === "gif" && <img src={message.gifUrl} alt="Shared GIF" loading="lazy" className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}
+          {message.type === "gif" && <ZoomImage src={message.gifUrl} alt="Shared GIF" loading="lazy" className="mt-2 max-h-72 max-w-full rounded-xl object-contain" />}
           {message.type === "voice" && <VoiceNotePlayer message={message} readStatus={readStatus} />}
           {["image", "video", "file"].includes(message.type) && <Attachment message={message} />}
           {reactionsByEmoji.size > 0 && <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -463,6 +469,7 @@ function MessageBubble({ message, own, onEdit, onDelete, onReact, themeClass, re
 }
 
 export default function ChatPage() {
+  const ask = useConfirm();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -542,11 +549,17 @@ export default function ChatPage() {
     refetchInterval: 30000,
   });
   const activeConversation = conversations.data?.find((item) => item._id === selectedId);
+  // Reset the composer and release the microphone if a block hides the open chat.
+  useEffect(() => {
+    if (selectedId && !toUsername && conversations.isSuccess && !conversations.isFetching && !activeConversation) {
+      setSearchParams({}, { replace: true });
+    }
+  }, [selectedId, toUsername, conversations.isSuccess, conversations.isFetching, activeConversation, setSearchParams]);
   const themeClass = CHAT_THEMES[chatTheme] || CHAT_THEMES.classic;
   const messages = useQuery({
     queryKey: ["chat-messages", selectedId],
     queryFn: ({ signal }) => getMessages(selectedId, signal),
-    enabled: Boolean(selectedId),
+    enabled: Boolean(activeConversation),
     refetchInterval: 5000,
   });
   const messageCount = messages.data?.messages?.length || 0;
@@ -559,7 +572,11 @@ export default function ChatPage() {
   }, [queryClient]);
 
   useEffect(() => {
-    if (!toUsername || startingRef.current === toUsername) return;
+    if (!toUsername) {
+      startingRef.current = "";
+      return;
+    }
+    if (startingRef.current === toUsername) return;
     startingRef.current = toUsername;
     startMutation.mutate(toUsername, {
       onSuccess: (conversation) => {
@@ -569,7 +586,7 @@ export default function ChatPage() {
       },
       onError: (err) => {
         setError(errorText(err, "Could not start this conversation."));
-        startingRef.current = "";
+        setSearchParams({}, { replace: true });
       },
     });
   }, [toUsername, startMutation, queryClient, setSearchParams, cacheConversation]);
@@ -584,7 +601,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     const markRead = () => {
-      if (!selectedId || minimized || document.visibilityState !== "visible" || !messages.data?.messages) return;
+      if (!activeConversation || !selectedId || minimized || document.visibilityState !== "visible" || !messages.data?.messages) return;
       const latestId = messages.data.messages.at(-1)?._id || "empty";
       const marker = `${selectedId}:${latestId}`;
       if (readMarkerRef.current === marker) return;
@@ -596,7 +613,7 @@ export default function ChatPage() {
     markRead();
     document.addEventListener("visibilitychange", markRead);
     return () => document.removeEventListener("visibilitychange", markRead);
-  }, [messages.data, selectedId, minimized, queryClient]);
+  }, [messages.data, selectedId, minimized, queryClient, activeConversation]);
 
   useEffect(() => {
     if (!gifOpen || !GIPHY_KEY) return undefined;
@@ -902,9 +919,10 @@ export default function ChatPage() {
               <header className="flex items-center gap-3 border-b border-sand px-4 py-3">
                 <Avatar username={activeConversation.user?.username || "user"} avatarUrl={activeConversation.user?.avatarUrl} />
                 <span className="min-w-0 flex-1">
-                  <Link to={`/user/${activeConversation.user?.username}`} className="font-bold hover:underline">u/{activeConversation.user?.username}</Link>
-                  <span className="block text-xs text-muted">{activeConversation.totalCount} messages</span>
+                  <ProfileLink username={activeConversation.user?.username} className="font-bold hover:underline">u/{activeConversation.user?.username}</ProfileLink>
+                  <span className="block text-xs text-muted">{activeConversation.user?.username && <ProfileShowcase statusOnly username={activeConversation.user.username} />}{activeConversation.totalCount} messages</span>
                 </span>
+                {activeConversation.user && <SafetyButton account={activeConversation.user} />}
                 <label className="sr-only" htmlFor="chat-theme">Chat theme</label>
                 <select id="chat-theme" aria-label="Chat theme" value={chatTheme} onChange={(event) => { const theme = event.target.value; setChatTheme(theme); themeMutation.mutate({ conversationId: selectedId, theme }, { onError: (err) => setError(errorText(err, "Could not save the chat theme.")) }); }} className="field w-auto min-w-0 bg-white px-2 py-1 text-xs">
                   <option value="classic">Classic</option><option value="ocean">Ocean</option><option value="lavender">Lavender</option><option value="mint">Mint</option>
@@ -915,12 +933,12 @@ export default function ChatPage() {
                 <div data-chat-scroll className={`relative flex-1 overflow-y-auto px-3 py-4 transition-colors duration-500 sm:px-5 ${themeClass.background}`} aria-live="polite">
                   <ChatThemeDoodles color={themeClass.accent} />
                   <div className="relative z-10 space-y-2">
-                  {messages.isPending ? <p role="status" className="text-center text-sm text-muted">Loading messages…</p> : messages.isError ? <button className="mx-auto block text-sm text-red-700" onClick={() => messages.refetch()}>Could not load messages. Retry.</button> : sortedMessages.length ? sortedMessages.map((message) => {
+                  {messages.isPending ? <Skeleton compact count={5} label="Loading messages" /> : messages.isError ? <button className="mx-auto block text-sm text-red-700" onClick={() => messages.refetch()}>Could not load messages. Retry.</button> : sortedMessages.length ? sortedMessages.map((message) => {
                     const own = message.senderId?._id === user?._id;
                     const lastOwn = own && message._id === [...sortedMessages].reverse().find((item) => item.senderId?._id === user?._id)?._id;
                     const peerReadAt = messages.data?.peerReadAt ? Date.parse(messages.data.peerReadAt) : 0;
                     const readStatus = lastOwn ? (peerReadAt >= Date.parse(message.createdAt) ? "Read" : "Sent") : null;
-                    return <MessageBubble key={message._id} message={{ ...message, currentUserId: user?._id }} own={own} themeClass={themeClass} readStatus={readStatus} onEdit={(messageId, body) => editMutation.mutateAsync({ messageId, body })} onDelete={(messageId) => { if (window.confirm("Delete this message for both people?")) deleteMutation.mutate(messageId); }} onReact={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })} />;
+                    return <MessageBubble key={message._id} message={{ ...message, currentUserId: user?._id }} own={own} themeClass={themeClass} readStatus={readStatus} onEdit={(messageId, body) => editMutation.mutateAsync({ messageId, body })} onDelete={(messageId) => { ask("Delete this message for both people?", "Delete", () => deleteMutation.mutate(messageId)); }} onReact={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })} />;
                   }) : <p className="py-10 text-center text-sm text-muted">No messages yet. Say hello.</p>}
                   <div ref={bottomRef} />
                   </div>

@@ -1,3 +1,5 @@
+import ZoomImage from "../components/ZoomImage";
+import Skeleton from "../components/Skeleton";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useEffect, useRef } from "react";
@@ -10,7 +12,10 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import { getActivity, getProfile, getVotedPosts } from "../api/users";
+import { SafetyButton } from "../components/UserSafety";
+import { useBlocked } from "../hooks/useSafety";
 import Avatar from "../components/Avatar";
+import ProfileRewards, { ProfileBanner, ConnectionIcons, ProfileShowcase } from "../components/ProfileRewards";
 import PostCard from "../components/PostCard";
 import { useAuth } from "../hooks/useAuth";
 
@@ -32,7 +37,6 @@ function useActivity(username, type) {
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
     retry: false,
-    meta: { public: true },
   });
 }
 
@@ -81,7 +85,7 @@ function ActivityList({ items, username }) {
           )}
           {item.body && (
             <div className="space-y-1.5 break-words text-sm leading-relaxed [&_a]:text-brand [&_a]:underline [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_em]:italic [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_strong]:font-bold">
-              <Markdown remarkPlugins={[remarkGfm]}>{item.body}</Markdown>
+              <Markdown components={{ img: ZoomImage }} remarkPlugins={[remarkGfm]}>{item.body}</Markdown>
             </div>
           )}
         </li>
@@ -274,10 +278,12 @@ export default function ProfilePage() {
     queryKey: ["profile", username],
     queryFn: ({ signal }) => getProfile(username, signal),
     retry: false,
-    meta: { public: true },
+    refetchOnMount: "always",
+    refetchInterval: currentUser && currentUser.username !== username ? 15000 : false,
   });
 
-  const user = profile.data;
+  const user = profile.isSuccess && profile.isFetchedAfterMount ? profile.data : null;
+  const blocked = useBlocked(user?._id);
   const isOwner = Boolean(user && currentUser?._id === user._id);
   const tabs = isOwner ? [...publicTabs, ...ownerTabs] : publicTabs;
   const requestedTab = params.get("tab");
@@ -315,12 +321,7 @@ export default function ProfilePage() {
       list.scrollLeft = end - list.clientWidth;
   }, [isOwner, tab, user]);
 
-  if (profile.isPending)
-    return (
-      <p role="status" className="px-3 text-muted">
-        Loading profile…
-      </p>
-    );
+  if (!profile.isFetchedAfterMount || profile.isPending) return <Skeleton profile label="Loading profile" />;
   if (profile.isError && !user) {
     const missing = [400, 404].includes(profile.error.response?.status);
     return (
@@ -347,10 +348,16 @@ export default function ProfilePage() {
   return (
     <div className="profile-layout">
       <header className="profile-header">
-        <div className="profile-banner" aria-hidden="true" />
+        <div className="relative isolate">
+          <ProfileBanner username={username} />
+          {user.avatarUrl && <div className="avatar-glow" aria-hidden="true"><img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" /></div>}
+        </div>
         <div className="relative -mt-9 flex items-end justify-between gap-3 px-3 sm:px-5">
-          <div className="rounded-full border-4 border-white">
+          <div className="relative rounded-full border-4 border-white">
             <Avatar username={user.username} avatarUrl={user.avatarUrl} large />
+            <span className="absolute bottom-0.5 right-0.5 flex rounded-full bg-white p-0.5 empty:hidden [&>span]:h-3.5 [&>span]:w-3.5">
+              <ProfileShowcase username={username} part="presence" />
+            </span>
           </div>
           {isOwner && (
             <Link to="/settings/profile" className="button-secondary mb-1">
@@ -358,21 +365,28 @@ export default function ProfilePage() {
             </Link>
           )}
           {currentUser && !isOwner && (
-            <button
+            <div className="flex items-center gap-2">
+            {blocked ? <span className="text-sm text-muted">Blocked</span> : <button
               type="button"
               className="button-primary mb-1"
               onClick={() => navigate(`/chat?to=${encodeURIComponent(user.username)}`)}
             >
               Message
-            </button>
+            </button>}
+            <SafetyButton account={user} />
+            </div>
           )}
         </div>
-        <h1 className="mt-2 break-all px-3 text-2xl font-bold tracking-tight sm:px-5 sm:text-[2rem]">
-          {user.username}
-        </h1>
-        <p className="px-3 pt-1 text-sm text-muted sm:px-5">
-          u/{user.username}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 px-3 sm:px-5">
+          <h1 className="min-w-0 break-all text-2xl font-bold tracking-tight sm:text-[2rem]">
+            {user.username}
+          </h1>
+          <ProfileShowcase username={username} part="badges" />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-2 px-3 pt-1 text-sm text-muted sm:px-5">
+          <span>u/{user.username}</span>
+          <ConnectionIcons username={username} />
+        </div>
       </header>
 
       <aside className="profile-about">
@@ -388,6 +402,7 @@ export default function ProfilePage() {
             {dateFormat.format(new Date(user.createdAt))}
           </time>
         </p>
+        <ProfileRewards key={username + String(isOwner)} username={username} owner={isOwner} />
       </aside>
 
       <section className="profile-activity" aria-label="Profile activity">

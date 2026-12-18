@@ -42,6 +42,7 @@ async function getCommunityPosts(req, res, next) {
   try {
     const { sort, cursor, limit } = parseListQuery(req.query);
 
+    const readThrough = Date.now();
     const result = await postService.getCommunityPosts({
       communityName: req.params.name.trim(),
       user: req.user,
@@ -50,6 +51,10 @@ async function getCommunityPosts(req, res, next) {
       limit,
     });
 
+    if (req.user && !cursor) {
+      res.set("Cache-Control", "private, no-store");
+      return res.status(200).json({ ...result, readThrough });
+    }
     return res.status(200).json(result);
   } catch (err) {
     return next(err);

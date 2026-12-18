@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { Counter } from "../components/VisualControls";
+import ProfileLink from "../components/ProfileLink";
+import { useConfirm } from "../hooks/useConfirm";
+import Skeleton from "../components/Skeleton";
+import { useEffect, useState } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -15,6 +19,7 @@ import {
 import {
   getCommunity,
   getCommunityPosts,
+  markCommunityViewed,
   joinCommunity,
   leaveCommunity,
   removePostAsModerator,
@@ -77,12 +82,11 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <div className="flex flex-wrap items-center gap-1.5">
-            <Link
-              to={`/user/${encodeURIComponent(authorName)}`}
+            <ProfileLink username={authorName}
               className="font-bold text-ink hover:underline"
             >
               u/{authorName}
-            </Link>
+            </ProfileLink>
             {post.createdAt && (
               <>
                 <span aria-hidden="true">·</span>
@@ -120,7 +124,7 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
             to={`/posts/${post._id}`}
             className="rounded-full bg-cream px-3 py-1 hover:bg-sand/60"
           >
-            {post.commentCount ?? 0} comments
+            <Counter value={post.commentCount ?? 0} /> comments
           </Link>
         </div>
       </div>
@@ -129,8 +133,9 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
 }
 
 export default function CommunityPage() {
+  const ask = useConfirm();
   const { name } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -168,6 +173,28 @@ export default function CommunityPage() {
     enabled: Boolean(community),
     retry: false,
   });
+
+  const viewerId = user?._id;
+  const readThrough = postsQuery.isSuccess && postsQuery.isFetchedAfterMount
+    ? postsQuery.data.pages[0]?.readThrough : null;
+  const { mutate: clearAlert } = useMutation({
+    mutationFn: ({ communityName, through }) => markCommunityViewed(communityName, through),
+    onSuccess: (_, { userId }) => queryClient.invalidateQueries({
+      queryKey: ["communities-list", userId],
+    }),
+  });
+
+  useEffect(() => {
+    if (!viewerId || !community?.isMember || !readThrough) return;
+    function markVisible() {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", markVisible);
+      clearAlert({ communityName: name, userId: viewerId, through: readThrough });
+    }
+    if (document.hidden) document.addEventListener("visibilitychange", markVisible);
+    else markVisible();
+    return () => document.removeEventListener("visibilitychange", markVisible);
+  }, [viewerId, community?.isMember, readThrough, name, clearAlert]);
 
   const membershipMutation = useMutation({
     mutationFn: (currentlyMember) =>
@@ -598,12 +625,7 @@ export default function CommunityPage() {
           </button>
         </nav>
 
-        {postsQuery.isPending && (
-          <div className="space-y-3">
-            <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-            <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-          </div>
-        )}
+        {postsQuery.isPending && <Skeleton label="Loading posts" />}
 
         {postsQuery.isError && !posts.length && (
           <div className="panel p-5 text-center" role="alert">
@@ -669,11 +691,7 @@ export default function CommunityPage() {
                   removePostMutation.variables === post._id
                 }
                 onRemove={(postId) => {
-                  if (
-                    window.confirm("Remove this post as community moderator?")
-                  ) {
-                    removePostMutation.mutate(postId);
-                  }
+                  ask("Remove this post as community moderator?", "Remove", () => removePostMutation.mutate(postId));
                 }}
               />
             ))}

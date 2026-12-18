@@ -1,6 +1,8 @@
 const mongoose = require("mongoose");
 const Community = require("../models/Community");
 const Membership = require("../models/Membership");
+const Post = require("../models/Post");
+const UserBlock = require("../models/UserBlock");
 const canModerate = require("../utils/canModerate");
 
 function createHttpError(status, code, message) {
@@ -192,22 +194,57 @@ async function leaveCommunity({ userId, name }) {
   }
 }
 
+async function markCommunityViewed(userId, name, through) {
+  if (!Number.isSafeInteger(through) || through <= 0 || through > Date.now()) {
+    throw createHttpError(400, "INVALID_TIME", "Invalid community visit time");
+  }
+  const community = await Community.findOne({ name }).select("_id");
+  if (!community) throw createHttpError(404, "NOT_FOUND", "Community not found");
+  // A late request from an older tab must never move the read time backwards.
+  const result = await Membership.updateOne(
+    { userId, communityId: community._id },
+    { $max: { lastViewedAt: new Date(through) } }
+  );
+  if (!result.matchedCount) throw createHttpError(403, "NOT_MEMBER", "Join this community first");
+}
+
 async function listCommunities({ currentUserId }) {
   const communities = await Community.find()
     .sort({ memberCount: -1, createdAt: -1 })
     .limit(100);
 
-  let joinedSet = new Set();
-  if (currentUserId) {
-    const memberships = await Membership.find({ userId: currentUserId }).select(
-      "communityId"
-    );
-    joinedSet = new Set(memberships.map((m) => m.communityId.toString()));
+  const joined = new Map();
+  if (currentUserId && communities.length) {
+    const userId = new mongoose.Types.ObjectId(currentUserId);
+    const blocked = await UserBlock.distinct("target", { owner: userId });
+    // One indexed existence check per membership, without loading post bodies.
+    const memberships = await Membership.aggregate([
+      { $match: { userId, communityId: { $in: communities.map(c => c._id) } } },
+      { $lookup: {
+        from: Post.collection.name,
+        localField: "communityId",
+        foreignField: "communityId",
+        let: { since: { $max: ["$joinedAt", "$lastViewedAt"] } },
+        pipeline: [
+          { $match: {
+            status: "active",
+            authorId: { $nin: [userId, ...blocked] },
+            $expr: { $gt: ["$createdAt", "$$since"] },
+          } },
+          { $limit: 1 },
+          { $project: { _id: 1 } },
+        ],
+        as: "unseen",
+      } },
+      { $project: { communityId: 1, hasNewPosts: { $gt: [{ $size: "$unseen" }, 0] } } },
+    ]);
+    for (const row of memberships) joined.set(String(row.communityId), row.hasNewPosts);
   }
 
   return communities.map((community) => ({
     ...community.toObject(),
-    isMember: joinedSet.has(community._id.toString()),
+    isMember: joined.has(String(community._id)),
+    hasNewPosts: joined.get(String(community._id)) ?? false,
     isModerator: currentUserId ? canModerate(currentUserId, community) : false,
   }));
 }
@@ -259,6 +296,7 @@ async function updateCommunity({ userId, name, updates }) {
 module.exports = {
   createCommunity,
   listCommunities,
+  markCommunityViewed,
   getCommunityByName,
   updateCommunity,
   joinCommunity,

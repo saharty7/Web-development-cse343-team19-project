@@ -1,3 +1,5 @@
+import ZoomImage from "../ZoomImage";
+import { useConfirm } from "../../hooks/useConfirm";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -8,6 +10,7 @@ import {
 import { deleteComment } from "../../api/comments";
 
 export default function CommentReportsPanel({ communityName }) {
+  const ask = useConfirm();
   const queryClient = useQueryClient();
   const queryKey = ["comment-reports", communityName];
 
@@ -36,6 +39,7 @@ export default function CommentReportsPanel({ communityName }) {
   return (
     <section
       className="mt-4 border-t border-orange-200 pt-3"
+      data-gallery=""
       aria-label="Comment reports"
     >
       <div className="flex items-center justify-between gap-2">
@@ -85,7 +89,7 @@ export default function CommentReportsPanel({ communityName }) {
             </p>
 
             <div className="mt-1 break-words text-xs text-ink [&_a]:text-brand [&_a]:underline [&_img]:mt-2 [&_img]:max-h-60 [&_img]:max-w-full [&_img]:rounded-lg">
-              <Markdown remarkPlugins={[remarkGfm]}>{report.body}</Markdown>
+              <Markdown components={{ img: ZoomImage }} remarkPlugins={[remarkGfm]}>{report.body}</Markdown>
             </div>
 
             <p className="mt-1 text-xs text-muted">
@@ -98,9 +102,7 @@ export default function CommentReportsPanel({ communityName }) {
                 disabled={removeMutation.isPending}
                 className="rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                 onClick={() => {
-                  if (window.confirm("Remove this comment?")) {
-                    removeMutation.mutate(report.commentId);
-                  }
+                  ask("Remove this comment?", "Remove", () => removeMutation.mutate(report.commentId));
                 }}
               >
                 Remove comment

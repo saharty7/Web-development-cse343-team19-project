@@ -1,9 +1,19 @@
 const users = require("../services/user.service");
+const { rewards } = require("../services/rewards.service");
+
+async function getRewards(req, res) {
+  const account = await users.findPublicUser(req.validated.params.username, req.user?._id);
+  res.json(await rewards(account._id));
+}
+
+async function saveRewards(req, res) {
+  res.json(await rewards(req.user._id, req.validated.body));
+}
 const { listActivity } = require("../services/profileActivity.service");
 const { listVotedPosts } = require("../services/userVotes.service");
 
 async function getProfile(req, res) {
-  const account = await users.findPublicUser(req.validated.params.username);
+  const account = await users.findPublicUser(req.validated.params.username, req.user?._id);
   res.json({ user: users.toPublicUser(account) });
 }
 
@@ -17,7 +27,8 @@ async function getPosts(req, res) {
     await listActivity(
       req.validated.params.username,
       "posts",
-      req.validated.query
+      req.validated.query,
+      req.user?._id
     )
   );
 }
@@ -27,7 +38,8 @@ async function getComments(req, res) {
     await listActivity(
       req.validated.params.username,
       "comments",
-      req.validated.query
+      req.validated.query,
+      req.user?._id
     )
   );
 }
@@ -40,6 +52,8 @@ async function getVotedPosts(req, res) {
 }
 
 module.exports = {
+  getRewards,
+  saveRewards,
   getProfile,
   updateProfile,
   getPosts,

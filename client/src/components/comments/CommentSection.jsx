@@ -1,6 +1,7 @@
+import Skeleton from "../Skeleton";
 import { useMemo, useState } from "react";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import CommentForm from "./CommentForm";
 import CommentItem from "./CommentItem";
 import { useComments, useCreateComment } from "../../hooks/useComments";
@@ -35,19 +36,25 @@ export default function CommentSection({
 
   return (
     <section className="panel mt-6 p-4">
-      <Toaster position="bottom-right" richColors />
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-bold text-ink">Comments</h2>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          aria-label="Sort comments"
-          className="rounded-md border border-sand bg-white px-2.5 py-1 text-xs font-semibold text-ink focus:border-brand focus:outline-none"
-        >
-          <option value="top">Sort: Top</option>
-          <option value="new">Sort: New</option>
-          <option value="old">Sort: Old</option>
-        </select>
+        <fieldset className="inline-flex rounded-full bg-sand/50 p-1">
+          <legend className="sr-only">Sort comments</legend>
+          {["top", "new", "old"].map((order) => (
+            <label key={order} className="cursor-pointer">
+              <input
+                type="radio"
+                name="comment-sort"
+                className="peer sr-only"
+                checked={sortBy === order}
+                onChange={() => setSortBy(order)}
+              />
+              <span className="block rounded-full px-3 py-1.5 text-xs font-semibold capitalize text-muted hover:text-ink peer-checked:bg-white peer-checked:!text-brand peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-brand motion-safe:transition-colors">
+                {order}
+              </span>
+            </label>
+          ))}
+        </fieldset>
       </div>
 
       {currentUserId ? (
@@ -61,12 +68,7 @@ export default function CommentSection({
         </p>
       )}
 
-      {isLoading && (
-        <div className="mt-4 space-y-3">
-          <div className="h-16 animate-pulse rounded bg-cream" />
-          <div className="h-16 animate-pulse rounded bg-cream" />
-        </div>
-      )}
+      {isLoading && <Skeleton compact label="Loading comments" />}
 
       {isError && (
         <p className="mt-4 text-sm text-red-600">

@@ -180,6 +180,7 @@ export default function ManageCommunitiesPage() {
                       <CommunityIcon
                         name={community.name}
                         iconUrl={community.iconUrl}
+                        hasNewPosts={community.isMember && community.hasNewPosts}
                         size="md"
                       />
                     </Link>

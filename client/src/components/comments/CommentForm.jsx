@@ -124,7 +124,7 @@ export default function CommentForm({
         onChange={(e) => setBody(e.target.value)}
         placeholder={placeholder}
         rows={3}
-        className="w-full rounded-md border border-gray-300 bg-white p-2.5 text-sm text-gray-900 placeholder-gray-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+        className="w-full rounded-md border border-sand bg-white p-2.5 text-sm text-ink placeholder:text-muted focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-brand"
       />
 
       {showGifPicker && (
@@ -134,7 +134,7 @@ export default function CommentForm({
             value={gifQuery}
             onChange={(e) => setGifQuery(e.target.value)}
             placeholder="Search GIFs..."
-            className="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs focus:border-orange-500 focus:outline-none"
+            className="w-full rounded border border-sand bg-white px-2.5 py-1.5 text-xs text-ink placeholder:text-muted focus:outline focus:outline-2 focus:-outline-offset-2 focus:outline-brand"
           />
 
           {gifError && <p className="text-xs text-red-600">{gifError}</p>}
@@ -148,7 +148,7 @@ export default function CommentForm({
                   key={gif.id}
                   type="button"
                   onClick={() => insertGif(gif.url)}
-                  className="overflow-hidden rounded border border-gray-200 bg-white hover:border-orange-500"
+                  className="overflow-hidden rounded border border-sand bg-white hover:border-brand"
                   title={gif.title}
                 >
                   <img
@@ -187,7 +187,7 @@ export default function CommentForm({
           <button
             type="submit"
             disabled={isSubmitting}
-            className="rounded-full bg-orange-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-orange-700 disabled:opacity-50"
+            className="rounded-full bg-brand px-4 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
           >
             {isSubmitting ? "Saving..." : submitLabel}
           </button>

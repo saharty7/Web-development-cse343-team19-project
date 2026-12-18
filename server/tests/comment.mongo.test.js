@@ -84,6 +84,41 @@ describeMongo("comments integration against isolated MongoDB", () => {
     await mongoose.disconnect();
   });
 
+  test("community alerts count only new active posts and clear per member through the viewed page", async () => {
+    const Membership = require("../models/Membership");
+    const channel = await Community.create({ name: "alert_test", creatorId: modUser.user._id });
+    const base = "/api/communities/alert_test";
+    const as = (account, call) => call.set("Authorization", "Bearer " + account.token);
+    const alertFor = async (account) => {
+      const { body } = await as(account, request(app).get("/api/communities")).expect(200);
+      return body.communities.find(c => c.name === channel.name).hasNewPosts;
+    };
+    const publish = (authorId, status = "active") =>
+      Post.create({ communityId: channel._id, authorId, title: "Update", status });
+    const mark = through => as(authorUser, request(app).put(base + "/viewed")).send({ through });
+    const other = new mongoose.Types.ObjectId();
+
+    await publish(other);
+    await mark(Date.now()).expect(403);
+    await Membership.create([authorUser, modUser].map(account => ({
+      userId: account.user._id, communityId: channel._id,
+    })));
+    await publish(authorUser.user._id);
+    await publish(other, "removed");
+    expect(await alertFor(authorUser)).toBe(false);
+    await publish(other);
+    expect(await alertFor(authorUser)).toBe(true);
+    const page = await as(authorUser, request(app).get(base + "/posts")).expect(200);
+    await mark(page.body.readThrough).expect(204);
+    expect(await alertFor(authorUser)).toBe(false);
+    expect(await alertFor(modUser)).toBe(true);
+    await publish(other);
+    await mark(page.body.readThrough).expect(204);
+    expect(await alertFor(authorUser)).toBe(true);
+    await mark(Date.now() + 60000).expect(400);
+    await request(app).put(base + "/viewed").send({ through: Date.now() }).expect(401);
+  });
+
   test("rejects comments on nonexistent or deleted posts", async () => {
     const missingId = new mongoose.Types.ObjectId().toString();
 

@@ -1,6 +1,7 @@
 const Community = require("../models/Community");
 const Post = require("../models/Post");
 const User = require("../models/User");
+const Block = require("../models/UserBlock");
 
 const RESULT_LIMIT = 10;
 const SNIPPET_LENGTH = 200;
@@ -9,10 +10,11 @@ const SNIPPET_LENGTH = 200;
 const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Names that start with the text come first, then names that only contain it.
-async function findMatches(Model, field, text, { select, sort }) {
+async function findMatches(Model, field, text, { select, sort, excluded = [] }) {
   const escaped = escapeRegex(text);
 
   const startsWith = await Model.find({
+    ...(excluded.length ? { _id: { $nin: excluded } } : {}),
     [field]: { $regex: `^${escaped}`, $options: "i" },
   })
     .select(select)
@@ -24,7 +26,7 @@ async function findMatches(Model, field, text, { select, sort }) {
 
   const contains = await Model.find({
     [field]: { $regex: escaped, $options: "i" },
-    _id: { $nin: startsWith.map((match) => match._id) },
+    _id: { $nin: [...excluded, ...startsWith.map((match) => match._id)] },
   })
     .select(select)
     .sort(sort)
@@ -51,8 +53,9 @@ async function findCommunities(text) {
   );
 }
 
-async function findUsers(text) {
+async function findUsers(text, excluded) {
   const users = await findMatches(User, "username", text, {
+    excluded,
     select: "username avatarUrl bio",
     sort: { username: 1 },
   });
@@ -76,9 +79,10 @@ function makeSnippet(body) {
 // Whole-word search on title and body (a title match counts ten times more).
 // Words are reduced to their root, so "play" also finds "playing".
 // Removed and deleted posts are never returned.
-async function findPosts(text) {
+async function findPosts(text, excluded) {
   const posts = await Post.find(
-    { $text: { $search: text }, status: "active" },
+    { $text: { $search: text }, status: "active",
+      ...(excluded.length ? { authorId: { $nin: excluded } } : {}) },
     {
       title: 1,
       body: 1,
@@ -109,11 +113,13 @@ async function findPosts(text) {
 }
 
 // type is "communities", "users", "posts", or undefined to search all three.
-async function search({ q, type }) {
+async function search({ q, type }, viewerId) {
+  const excluded = viewerId && type !== "communities"
+    ? await Block.distinct("owner", { target: viewerId }) : [];
   const [communities, users, posts] = await Promise.all([
     !type || type === "communities" ? findCommunities(q) : [],
-    !type || type === "users" ? findUsers(q) : [],
-    !type || type === "posts" ? findPosts(q) : [],
+    !type || type === "users" ? findUsers(q, excluded) : [],
+    !type || type === "posts" ? findPosts(q, excluded) : [],
   ]);
 
   return { communities, users, posts };

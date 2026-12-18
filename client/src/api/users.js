@@ -3,13 +3,13 @@ import api from "./axios";
 const profilePath = (username) => `/users/${encodeURIComponent(username)}`;
 
 export async function getProfile(username, signal) {
-  return (await api.get(profilePath(username), { signal, skipAuth: true })).data
+  return (await api.get(profilePath(username), { signal })).data
     .user;
 }
 
 export async function getActivity(username, tab, cursor, signal) {
   const path = `${profilePath(username)}/${tab}`;
-  return (await api.get(path, { params: { cursor }, signal, skipAuth: true }))
+  return (await api.get(path, { params: { cursor }, signal }))
     .data;
 }
 

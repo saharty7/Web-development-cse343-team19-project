@@ -1,5 +1,8 @@
+import { Counter, VoteEffect } from "../VisualControls";
+import { useBlocked } from "../../hooks/useSafety";
+import ProfileLink from "../ProfileLink";
+import ZoomImage from "../ZoomImage";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { useAutoAnimate } from "@formkit/auto-animate/react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -74,6 +77,7 @@ useEffect(() => {
   const createMutation = useCreateComment(postId);
   const updateMutation = useUpdateComment(postId);
   const deleteMutation = useDeleteComment(postId);
+  const [pulse, setPulse] = useState(0);
   const voteMutation = useVoteComment(postId);
   const reportMutation = useReportComment();
 
@@ -88,7 +92,8 @@ useEffect(() => {
       : null;
 
   const isOwner = Boolean(currentUserId && authorId === currentUserId);
-  const isActive = comment.status === "active";
+  const blocked = useBlocked(authorId);
+  const isActive = !blocked && comment.status === "active";
 
   const hasUpvoted = Boolean(
     currentUserId && comment.upvotes?.includes(currentUserId)
@@ -123,6 +128,7 @@ useEffect(() => {
     const isSame =
       (targetValue === 1 && hasUpvoted) ||
       (targetValue === -1 && hasDownvoted);
+    if (!isSame && targetValue === 1) setPulse((n) => n + 1);
     voteMutation.mutate({
       commentId: comment._id,
       value: isSame ? 0 : targetValue,
@@ -158,7 +164,7 @@ useEffect(() => {
   }
 
   const replyCount = comment.replies?.length || 0;
-  const inactiveLabel =
+  const inactiveLabel = blocked ? "[Blocked user]" :
     comment.status === "removed" ? "[Deleted by mod]" : "[deleted]";
 
   return (
@@ -179,12 +185,11 @@ useEffect(() => {
           {collapsed ? "[+]" : "[-]"}
         </button>
         {isActive && username ? (
-          <Link
-            to={`/user/${username}`}
+          <ProfileLink username={username}
             className="font-semibold text-ink hover:underline"
           >
             u/{username}
-          </Link>
+          </ProfileLink>
         ) : (
           <span className="font-semibold text-ink">
             {isActive ? "u/user" : inactiveLabel}
@@ -210,8 +215,10 @@ useEffect(() => {
               isSubmitting={updateMutation.isPending}
             />
           ) : isActive ? (
-            <div className="space-y-1.5 text-sm text-ink [&_a]:text-brand [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-sand [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-muted [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_del]:line-through [&_em]:italic [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-sm [&_h3]:font-bold [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-cream [&_pre]:p-2 [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-5">
-              <Markdown remarkPlugins={[remarkGfm]}>{comment.body}</Markdown>
+            <div onDoubleClick={event => {
+              if (currentUserId && !hasUpvoted && !voteMutation.isPending && !event.target.closest("a,img,button")) handleVote(1);
+            }} className="space-y-1.5 text-sm text-ink [&_a]:text-brand [&_a]:underline [&_blockquote]:border-l-2 [&_blockquote]:border-sand [&_blockquote]:pl-3 [&_blockquote]:italic [&_blockquote]:text-muted [&_code]:rounded [&_code]:bg-cream [&_code]:px-1 [&_code]:py-0.5 [&_code]:text-xs [&_del]:line-through [&_em]:italic [&_h1]:text-lg [&_h1]:font-bold [&_h2]:text-base [&_h2]:font-bold [&_h3]:text-sm [&_h3]:font-bold [&_img]:mt-2 [&_img]:max-h-60 [&_img]:rounded-lg [&_img]:border [&_img]:border-sand [&_ol]:list-decimal [&_ol]:pl-5 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-cream [&_pre]:p-2 [&_strong]:font-bold [&_ul]:list-disc [&_ul]:pl-5">
+              <Markdown components={{ img: ZoomImage }} remarkPlugins={[remarkGfm]}>{comment.body}</Markdown>
             </div>
           ) : (
             <p className="text-sm italic text-gray-400">{inactiveLabel}</p>
@@ -222,18 +229,20 @@ useEffect(() => {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label="Upvote comment" aria-pressed={hasUpvoted}
                   onClick={() => handleVote(1)}
                   className={`rounded px-1.5 py-0.5 hover:bg-cream ${
                     hasUpvoted ? "text-brand" : ""
                   }`}
                 >
-                  ▲
+                  <VoteEffect pulse={pulse}>▲</VoteEffect>
                 </button>
                 <span className="min-w-[1.25rem] text-center text-ink">
-                  {comment.voteScore ?? 0}
+                  <Counter value={comment.voteScore ?? 0} />
                 </span>
                 <button
                   type="button"
+                  aria-label="Downvote comment" aria-pressed={hasDownvoted}
                   onClick={() => handleVote(-1)}
                   className={`rounded px-1.5 py-0.5 hover:bg-cream ${
                     hasDownvoted ? "text-blue-600" : ""
@@ -354,7 +363,7 @@ useEffect(() => {
             </div>
           )}
 
-          {isReporting && currentUserId && !isOwner && !canModerate && (
+          {isActive && isReporting && currentUserId && !isOwner && !canModerate && (
             <form
               onSubmit={handleReportSubmit}
               className="mt-2 flex items-center gap-2"
@@ -383,7 +392,7 @@ useEffect(() => {
             </form>
           )}
 
-          {isReplying && (
+          {isActive && isReplying && (
             <div className="mt-2">
               <CommentForm
                 placeholder="Write a reply..."

@@ -36,12 +36,18 @@ export function useComments(postId) {
   });
 }
 
+function refreshCommentCounts(queryClient, postId) {
+  for (const queryKey of [["comments", postId], ["post", postId], ["feed"], ["community-posts"], ["rewards"]]) {
+    queryClient.invalidateQueries({ queryKey });
+  }
+}
+
 export function useCreateComment(postId) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload) => createComment({ postId, ...payload }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["comments", postId] });
+      refreshCommentCounts(queryClient, postId);
     },
   });
 }
@@ -61,7 +67,7 @@ export function useDeleteComment(postId) {
   return useMutation({
     mutationFn: deleteComment,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["comments", postId] });
+      refreshCommentCounts(queryClient, postId);
     },
   });
 }

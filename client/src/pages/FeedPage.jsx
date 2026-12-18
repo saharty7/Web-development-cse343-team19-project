@@ -18,7 +18,7 @@ export default function FeedPage() {
       getFeed({ sort, cursor: pageParam }, signal),
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-       retry: (failureCount, error) =>
+    retry: (failureCount, error) =>
       error.response?.status === 401 && failureCount < 1,
   });
 
@@ -98,7 +98,7 @@ export default function FeedPage() {
         </div>
       )}
 
-      {!feedQuery.isPending && !feedQuery.isError && posts.length === 0 && (
+      {!feedQuery.isPending && !feedQuery.isError && !hasNextPage && posts.length === 0 && (
         <div className="activity-state panel">
           <h2 className="text-lg font-bold">Nothing to show yet</h2>
           <p className="mt-1 max-w-md text-sm text-muted">

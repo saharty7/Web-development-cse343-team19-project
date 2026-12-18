@@ -8,6 +8,7 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { listCommunities } from "../api/communities";
+import { listConversations } from "../api/chat";
 import { useAuth } from "../hooks/useAuth";
 import Avatar from "./Avatar";
 import CommunityIcon from "./CommunityIcon";
@@ -21,6 +22,16 @@ function MainNavigation({ user }) {
     queryFn: ({ signal }) => listCommunities(signal),
     enabled: Boolean(user),
   });
+  const chatsQuery = useQuery({
+    queryKey: ["chat-conversations"],
+    queryFn: ({ signal }) => listConversations(signal),
+    enabled: Boolean(user),
+    refetchInterval: 30000,
+  });
+  const totalUnread = (chatsQuery.data ?? []).reduce(
+    (total, conversation) => total + (conversation.unreadCount || 0),
+    0
+  );
 
   const joinedCommunities = (communitiesQuery.data ?? []).filter(
     (community) => community.isMember
@@ -44,6 +55,13 @@ function MainNavigation({ user }) {
         <NavLink to={`/user/${user.username}`} className="side-link">
           <Avatar username={user.username} avatarUrl={user.avatarUrl} compact />
           My profile
+        </NavLink>
+      )}
+      {user && (
+        <NavLink to="/chat" className="side-link">
+          <span aria-hidden="true" className="side-symbol text-lg">✉</span>
+          <span className="flex-1">Messages</span>
+          {totalUnread > 0 && <span className="rounded-full bg-brand px-2 py-0.5 text-xs font-bold text-white">{totalUnread}</span>}
         </NavLink>
       )}
 

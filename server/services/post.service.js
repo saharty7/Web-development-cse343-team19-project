@@ -150,11 +150,12 @@ async function listPosts({ filter, sort, cursor, limit, user }) {
 
   const hasMore = posts.length > limit;
   const page = hasMore ? posts.slice(0, limit) : posts;
+  const visible = page.filter((post) => post.communityId);
 
   return {
     items: await withSaved(
       user,
-      await withUserVotes(user, page.map(formatPost))
+      await withUserVotes(user, visible.map(formatPost))
     ),
     nextCursor: hasMore ? encodeCursor(sort, page[page.length - 1]) : null,
   };
@@ -180,14 +181,15 @@ async function getFeed({ user, sort, cursor, limit }) {
   const memberships = user
     ? await Membership.find({ userId: user._id }).select("communityId").lean()
     : [];
-  const communityIds = memberships.map(({ communityId }) => communityId);
-  const hasMemberships = communityIds.length > 0;
-  const filter = hasMemberships ? { communityId: { $in: communityIds } } : {};
-  const result = await listPosts({ filter, sort, cursor, limit, user });
+  const joined = new Set(memberships.map(({ communityId }) => String(communityId)));
+  const result = await listPosts({ filter: {}, sort, cursor, limit, user });
 
   return {
     ...result,
-    items: result.items.map((item) => ({ ...item, isMember: hasMemberships })),
+    items: result.items.map((item) => ({
+      ...item,
+      isMember: joined.has(String(item.communityId)),
+    })),
   };
 }
 

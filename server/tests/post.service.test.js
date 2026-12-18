@@ -582,27 +582,50 @@ describe("getFeed", () => {
     expect(result.items[0].isMember).toBe(false);
   });
 
-  test("filters by all joined communities before pagination", async () => {
-    Post.find.mockReturnValue(
-      findChain([
-        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
-      ])
+  test("skips a post with no community and keeps later guest pages reachable", async () => {
+    const orphan = populatedPost({ communityId: null });
+    const visible = listedPost(
+      "507f1f77bcf86cd7994390a1",
+      1,
+      "2026-12-15T01:00:00.000Z"
     );
-    const otherCommunityId = "507f1f77bcf86cd799439056";
-    mockMemberships([{ communityId }, { communityId: otherCommunityId }]);
+    Post.find
+      .mockReturnValueOnce(findChain([orphan, visible]))
+      .mockReturnValueOnce(findChain([visible]));
 
-    const result = await postService.getFeed({
-      user: { _id: authorId },
+    const first = await postService.getFeed({ sort: "new", limit: 1 });
+    expect(first.items).toEqual([]);
+    expect(decodeCursor(first.nextCursor).id).toBe(String(orphan._id));
+
+    const next = await postService.getFeed({
       sort: "new",
-      limit: 20,
+      limit: 1,
+      cursor: first.nextCursor,
     });
+    expect(next.items).toMatchObject([{ _id: visible._id, isMember: false }]);
+    expect(next.nextCursor).toBeNull();
+  });
 
-    expect(Membership.find).toHaveBeenCalledWith({ userId: authorId });
-    expect(Post.find).toHaveBeenCalledWith({
-      communityId: { $in: [communityId, otherCommunityId] },
-      status: "active",
-    });
-    expect(result.items[0].isMember).toBe(true);
+  test.each([
+    ["new", { createdAt: -1, _id: -1 }, ["other", "webdev"]],
+    ["top", { score: -1, _id: -1 }, ["webdev", "other"]],
+  ])("shows joined and unjoined communities in %s order", async (sort, order, names) => {
+    const joined = listedPost("507f1f77bcf86cd7994390a1", 10, "2026-12-15T01:00:00.000Z");
+    const unjoined = {
+      ...listedPost("507f1f77bcf86cd7994390a2", 1, "2026-12-16T01:00:00.000Z"),
+      communityId: { _id: "507f1f77bcf86cd799439056", name: "other" },
+    };
+    const chain = findChain(sort === "top" ? [joined, unjoined] : [unjoined, joined]);
+    Post.find.mockReturnValue(chain);
+    mockMemberships([{ communityId: communityId }]);
+
+    const result = await postService.getFeed({ user: { _id: authorId }, sort, limit: 20 });
+
+    expect(Post.find).toHaveBeenCalledWith({ status: "active" });
+    expect(chain.sort).toHaveBeenCalledWith(order);
+    expect(result.items.map(({ community, isMember }) => [community.name, isMember])).toEqual(
+      names.map((name) => [name, name === "webdev"])
+    );
   });
 
   test("shows all communities to a signed-in user with no memberships", async () => {

@@ -12,6 +12,7 @@ const searchRoutes = require("./routes/search.routes");
 const commentRoutes = require("./routes/commentRoutes");
 const postSummaryRoutes = require("./routes/postSummary.routes");
 const docsRoutes = require("./routes/docs.routes");
+const chatRoutes = require("./routes/chat.routes");
 const app = express();
 
 app.use(helmet());
@@ -54,6 +55,7 @@ app.use("/api/search", searchRoutes);
 app.use("/api", commentRoutes);
 app.use("/api/posts", postSummaryRoutes);
 app.use("/api", docsRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Link,
+  useNavigate,
   useLocation,
   useParams,
   useSearchParams,
@@ -262,6 +263,7 @@ function Overview({ username }) {
 }
 
 export default function ProfilePage() {
+  const navigate = useNavigate();
   const { username: routeUsername } = useParams();
   const username = routeUsername.trim().toLowerCase();
   const { user: currentUser, isLoading, restoreError } = useAuth();
@@ -354,6 +356,15 @@ export default function ProfilePage() {
             <Link to="/settings/profile" className="button-secondary mb-1">
               Edit profile
             </Link>
+          )}
+          {currentUser && !isOwner && (
+            <button
+              type="button"
+              className="button-primary mb-1"
+              onClick={() => navigate(`/chat?to=${encodeURIComponent(user.username)}`)}
+            >
+              Message
+            </button>
           )}
         </div>
         <h1 className="mt-2 break-all px-3 text-2xl font-bold tracking-tight sm:px-5 sm:text-[2rem]">

@@ -13,6 +13,7 @@ import SearchPage from "./pages/SearchPage";
 import CreatePostPage from "./pages/CreatePostPage";
 import PostPage from "./pages/PostPage";
 import FeedPage from "./pages/FeedPage";
+import ChatPage from "./pages/ChatPage";
 
 function NotFoundPage() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
           <Route path="r/:name/comments/:id" element={<PostPage />} />
           <Route path="search" element={<SearchPage />} />
           <Route element={<ProtectedRoute />}>
+            <Route path="chat" element={<ChatPage />} />
             <Route path="settings/profile" element={<EditProfilePage />} />
             <Route path="communities/new" element={<CreateCommunityPage />} />
             <Route path="submit" element={<CreatePostPage />} />

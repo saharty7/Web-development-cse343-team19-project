@@ -4,6 +4,7 @@ const Membership = require("../models/Membership");
 const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
 const { getUserVotes } = require("./vote.service");
+const { getSavedPostIds } = require("./savedPost.service");
 const canModerate = require("../utils/canModerate");
 const { clearPostSummary } = require("./postSummary.service");
 
@@ -103,6 +104,21 @@ async function withUserVotes(user, posts) {
   }));
 }
 
+// Adds whether the signed-in user saved each post.
+async function withSaved(user, posts) {
+  const saved = user
+    ? await getSavedPostIds(
+        user._id,
+        posts.map((post) => post._id)
+      )
+    : new Set();
+
+  return posts.map((post) => ({
+    ...post,
+    isSaved: saved.has(String(post._id)),
+  }));
+}
+
 async function listPosts({ filter, sort, cursor, limit, user }) {
   const query = { ...filter, status: "active" };
   if (cursor) {
@@ -121,7 +137,10 @@ async function listPosts({ filter, sort, cursor, limit, user }) {
   const page = hasMore ? posts.slice(0, limit) : posts;
 
   return {
-    items: await withUserVotes(user, page.map(formatPost)),
+    items: await withSaved(
+      user,
+      await withUserVotes(user, page.map(formatPost))
+    ),
     nextCursor: hasMore ? encodeCursor(sort, page[page.length - 1]) : null,
   };
 }
@@ -168,6 +187,7 @@ async function getFeed({ user, sort, cursor, limit }) {
   const result = await listPosts({ filter: {}, sort, cursor, limit, user });
   return { ...result, items: await withMembership(user, result.items) };
 }
+
 async function getPostById({ id, user }) {
   if (!mongoose.isObjectIdOrHexString(id)) {
     throw new AppError("POST_NOT_FOUND", "Post not found", 404);
@@ -182,7 +202,10 @@ async function getPostById({ id, user }) {
     throw new AppError("POST_NOT_FOUND", "Post not found", 404);
   }
 
-  const [formatted] = await withUserVotes(user, [formatPost(post)]);
+  const [formatted] = await withSaved(
+    user,
+    await withUserVotes(user, [formatPost(post)])
+  );
 
   return {
     ...formatted,

@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { joinCommunity } from "../api/communities";
 import { useAuth } from "../hooks/useAuth";
+import SaveButton from "./SaveButton";
 import ShareButton from "./ShareButton";
 import VoteButtons from "./VoteButtons";
 
@@ -100,6 +101,7 @@ export default function PostCard({ post }) {
             {post.commentCount ?? 0} comments
           </Link>
           <ShareButton postId={post._id} />
+          <SaveButton post={post} />
         </div>
       </div>
     </article>

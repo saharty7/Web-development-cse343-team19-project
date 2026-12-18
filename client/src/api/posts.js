@@ -35,3 +35,12 @@ export async function getFeed({ sort = "new", cursor } = {}, signal) {
     nextCursor: response.data.nextCursor ?? null,
   };
 }
+export async function savePost(id) {
+  const response = await api.put(`/posts/${encodeURIComponent(id)}/save`);
+  return response.data;
+}
+
+export async function unsavePost(id) {
+  const response = await api.delete(`/posts/${encodeURIComponent(id)}/save`);
+  return response.data;
+}

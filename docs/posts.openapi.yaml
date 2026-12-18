@@ -223,6 +223,82 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /posts/{id}/save:
+    put:
+      tags:
+        - Posts
+      summary: Save a post
+      description: Idempotent. Saving an already saved post still returns 200.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post is saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavePostResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Post not found (POST_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Posts
+      summary: Remove a post from your saved posts
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post is no longer saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavePostResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/me/saved:
+    get:
+      tags:
+        - Posts
+      summary: List the posts you saved
+      description: Newest save first. Only you can read your saved posts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of saved posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -309,9 +385,6 @@ components:
     PostItem:
       type: object
       properties:
-        isMember:
-        type: boolean
-        description: Feed only. Whether the current user has joined the post's community.
         _id:
           type: string
         title:
@@ -344,6 +417,12 @@ components:
           $ref: "#/components/schemas/PostCommunity"
         author:
           $ref: "#/components/schemas/PostAuthor"
+        isMember:
+          type: boolean
+          description: Feed only. Whether the current user has joined the post's community.
+        isSaved:
+          type: boolean
+          description: Whether the current user saved this post. Always false for guests.
     PostDetails:
       allOf:
         - $ref: "#/components/schemas/PostItem"
@@ -383,6 +462,13 @@ components:
           enum:
             - deleted
             - removed
+    SavePostResponse:
+      type: object
+      properties:
+        postId:
+          type: string
+        isSaved:
+          type: boolean
     ErrorResponse:
       type: object
       properties:

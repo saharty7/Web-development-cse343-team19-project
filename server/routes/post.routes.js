@@ -14,4 +14,7 @@ router.get("/feed", optionalAuth, postController.getFeed);
 router.get("/posts/:id", optionalAuth, postController.getPost);
 router.patch("/posts/:id", requireAuth, postController.updatePost);
 router.delete("/posts/:id", requireAuth, postController.deletePost);
+router.put("/posts/:id/save", requireAuth, postController.savePost);
+router.delete("/posts/:id/save", requireAuth, postController.unsavePost);
+
 module.exports = router;

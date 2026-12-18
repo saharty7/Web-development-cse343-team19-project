@@ -10,6 +10,7 @@ import SummaryLoader from "../components/ai/SummaryLoader";
 import SummaryCard from "../components/ai/SummaryCard";
 import VoteButtons from "../components/VoteButtons";
 import ShareButton from "../components/ShareButton";
+import SaveButton from "../components/SaveButton";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -249,6 +250,7 @@ export default function PostPage() {
               {post.commentCount ?? 0} comments
             </span>
             <ShareButton postId={post._id} />
+            <SaveButton post={post} />
             {post.isAuthor && !isEditing && (
               <button
                 type="button"

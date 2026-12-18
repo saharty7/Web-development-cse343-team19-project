@@ -1,10 +1,12 @@
 const postService = require("../services/post.service");
+const savedPostService = require("../services/savedPost.service");
 const AppError = require("../errors/AppError");
 const {
   createPostSchema,
   listPostsQuerySchema,
   updatePostSchema,
 } = require("../validators/post.validator");
+
 function parseListQuery(query) {
   const parsed = listPostsQuerySchema.safeParse(query);
   if (!parsed.success) {
@@ -85,6 +87,7 @@ async function getPost(req, res, next) {
     return next(err);
   }
 }
+
 async function updatePost(req, res, next) {
   try {
     const parsed = updatePostSchema.safeParse(req.body || {});
@@ -121,6 +124,31 @@ async function deletePost(req, res, next) {
     return next(err);
   }
 }
+
+async function savePost(req, res, next) {
+  try {
+    const result = await savedPostService.savePost({
+      userId: req.user._id,
+      postId: req.params.id,
+    });
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function unsavePost(req, res, next) {
+  try {
+    const result = await savedPostService.unsavePost({
+      userId: req.user._id,
+      postId: req.params.id,
+    });
+    return res.status(200).json(result);
+  } catch (err) {
+    return next(err);
+  }
+}
+
 module.exports = {
   createPost,
   getCommunityPosts,
@@ -128,4 +156,6 @@ module.exports = {
   getPost,
   updatePost,
   deletePost,
+  savePost,
+  unsavePost,
 };

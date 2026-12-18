@@ -16,11 +16,14 @@ jest.mock("../models/Membership", () => ({
 jest.mock("../services/vote.service", () => ({
   getUserVotes: jest.fn(),
 }));
-
+jest.mock("../services/savedPost.service", () => ({
+  getSavedPostIds: jest.fn(),
+}));
 const Post = require("../models/Post");
 const Community = require("../models/Community");
 const Membership = require("../models/Membership");
 const { getUserVotes } = require("../services/vote.service");
+const { getSavedPostIds } = require("../services/savedPost.service");
 const postService = require("../services/post.service");
 
 const authorId = "507f1f77bcf86cd799439011";
@@ -87,7 +90,8 @@ function mockMemberships(memberships) {
 }
 beforeEach(() => {
   jest.resetAllMocks();
-  getUserVotes.mockResolvedValue(new Map());
+  getUserVotes.mockResolvedValue(new Map()); 
+  getSavedPostIds.mockResolvedValue(new Set());
   mockMemberships([]);
 });
 describe("createPost", () => {
@@ -130,6 +134,18 @@ describe("createPost", () => {
 });
 
 describe("getPostById", () => {
+  test("marks posts the user has saved", async () => {
+    Post.findOne.mockReturnValue(findOneChain(populatedPost()));
+    getSavedPostIds.mockResolvedValue(new Set([postId]));
+
+    const post = await postService.getPostById({
+      id: postId,
+      user: { _id: strangerId },
+    });
+
+    expect(getSavedPostIds).toHaveBeenCalledWith(strangerId, [postId]);
+    expect(post.isSaved).toBe(true);
+  });
   test("returns 404 for an invalid id without querying the database", async () => {
     await expect(
       postService.getPostById({ id: "bogus", user: undefined })

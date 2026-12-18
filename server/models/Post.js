@@ -14,6 +14,11 @@ const postSchema = new mongoose.Schema(
     },
     title: { type: String, required: true, trim: true, maxlength: 300 },
     body: { type: String, default: "", trim: true, maxlength: 40000 },
+    media: {
+      url: { type: String, default: null },
+      type: { type: String, enum: ["image", "video", null], default: null },
+      fileId: { type: String, default: null },
+    },
     score: { type: Number, default: 0 },
     commentCount: { type: Number, default: 0 },
     summary: {

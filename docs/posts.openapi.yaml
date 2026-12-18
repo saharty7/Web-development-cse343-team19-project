@@ -10,7 +10,7 @@ paths:
     post:
       tags:
         - Posts
-      summary: Create a post in a community
+      summary: Create a post in a community (text, image, or video)
       security:
         - bearerAuth: []
       parameters:
@@ -21,6 +21,23 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CreatePostRequest"
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - title
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+                body:
+                  type: string
+                  maxLength: 40000
+                media:
+                  type: string
+                  format: binary
+                  description: Optional image (JPG/PNG/GIF/WEBP <= 5 MB) or video (MP4/WEBM/MOV <= 25 MB).
       responses:
         "201":
           description: Post created
@@ -107,6 +124,30 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /media/{id}:
+    get:
+      tags:
+        - Posts
+      summary: Stream an uploaded post image or video
+      description: Supports HTTP Range requests for video playback and seeking.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full media file stream
+        "206":
+          description: Partial content stream for Range requests
+        "404":
+          description: Media not found (MEDIA_NOT_FOUND)
           content:
             application/json:
               schema:
@@ -382,6 +423,21 @@ components:
           type: string
         name:
           type: string
+    PostMedia:
+      type: object
+      properties:
+        url:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum:
+            - image
+            - video
+          nullable: true
+        fileId:
+          type: string
+          nullable: true
     PostItem:
       type: object
       properties:
@@ -391,6 +447,8 @@ components:
           type: string
         body:
           type: string
+        media:
+          $ref: "#/components/schemas/PostMedia"
         score:
           type: integer
         commentCount:

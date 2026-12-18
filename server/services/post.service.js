@@ -7,6 +7,7 @@ const { getUserVotes } = require("./vote.service");
 const { getSavedPostIds } = require("./savedPost.service");
 const canModerate = require("../utils/canModerate");
 const { clearPostSummary } = require("./postSummary.service");
+const { uploadPostMediaFile } = require("./media.service");
 
 const AUTHOR_FIELDS = "username avatarUrl";
 
@@ -64,18 +65,21 @@ function formatPost(post) {
   };
 }
 
-async function createPost({ user, communityName, title, body }) {
+async function createPost({ user, communityName, title, body, file }) {
   const community = await Community.findOne({ name: communityName });
 
   if (!community) {
     throw new AppError("COMMUNITY_NOT_FOUND", "Community not found", 404);
   }
 
+  const media = file ? await uploadPostMediaFile(file) : null;
+
   const post = await Post.create({
     communityId: community._id,
     authorId: user._id,
     title,
     body,
+    ...(media ? { media } : {}),
   });
 
   return {
@@ -88,7 +92,6 @@ async function createPost({ user, communityName, title, body }) {
     },
   };
 }
-
 // Adds the signed-in user's own vote (1, -1 or 0) to each post.
 async function withUserVotes(user, posts) {
   const votes = user

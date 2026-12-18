@@ -2,6 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { joinCommunity } from "../api/communities";
 import { useAuth } from "../hooks/useAuth";
+import PostMedia from "./PostMedia";
 import SaveButton from "./SaveButton";
 import ShareButton from "./ShareButton";
 import VoteButtons from "./VoteButtons";
@@ -92,6 +93,8 @@ export default function PostCard({ post }) {
             </p>
           )}
         </Link>
+
+        <PostMedia media={post.media} title={post.title} />
 
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
           <Link

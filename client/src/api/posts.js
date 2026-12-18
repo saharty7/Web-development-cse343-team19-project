@@ -2,11 +2,18 @@ import api from "./axios";
 
 const postPath = (id) => `/posts/${encodeURIComponent(id)}`;
 
-export async function createPost(communityName, { title, body }) {
-  const response = await api.post(
-    `/communities/${encodeURIComponent(communityName)}/posts`,
-    { title, body }
-  );
+export async function createPost(communityName, { title, body, file }) {
+  const url = `/communities/${encodeURIComponent(communityName)}/posts`;
+  if (file) {
+    const formData = new FormData();
+    formData.append("title", title);
+    formData.append("body", body ?? "");
+    formData.append("media", file);
+    const response = await api.post(url, formData);
+    return response.data.post;
+  }
+
+  const response = await api.post(url, { title, body });
   return response.data.post;
 }
 
@@ -35,6 +42,7 @@ export async function getFeed({ sort = "new", cursor } = {}, signal) {
     nextCursor: response.data.nextCursor ?? null,
   };
 }
+
 export async function savePost(id) {
   const response = await api.put(`/posts/${encodeURIComponent(id)}/save`);
   return response.data;

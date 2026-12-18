@@ -11,6 +11,7 @@ import SummaryCard from "../components/ai/SummaryCard";
 import VoteButtons from "../components/VoteButtons";
 import ShareButton from "../components/ShareButton";
 import SaveButton from "../components/SaveButton";
+import PostMedia from "../components/PostMedia";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -201,7 +202,7 @@ export default function PostPage() {
               summarizeMutation.data?.cached ?? post.summary?.text
             )}
           />
-
+        <PostMedia media={post.media} title={post.title} />
           {actionError && (
             <p role="alert" className="notice-error mt-3">
               {actionError}

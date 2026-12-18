@@ -11,7 +11,7 @@ jest.mock("../models/Community", () => ({
   findById: jest.fn(),
 }));
 jest.mock("../models/Membership", () => ({
-  distinct: jest.fn(),
+  find: jest.fn(),
 }));
 jest.mock("../services/vote.service", () => ({
   getUserVotes: jest.fn(),
@@ -79,12 +79,17 @@ function listedPost(id, score, createdAt) {
 function decodeCursor(cursor) {
   return JSON.parse(Buffer.from(cursor, "base64url").toString());
 }
-
+function mockMemberships(memberships) {
+  Membership.find.mockReturnValue({
+    select: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue(memberships),
+  });
+}
 beforeEach(() => {
   jest.resetAllMocks();
   getUserVotes.mockResolvedValue(new Map());
+  mockMemberships([]);
 });
-
 describe("createPost", () => {
   test("throws COMMUNITY_NOT_FOUND when the community is missing", async () => {
     Community.findOne.mockResolvedValue(null);
@@ -520,19 +525,26 @@ describe("getCommunityPosts", () => {
 });
 
 describe("getFeed", () => {
-  test("guests see posts from every community", async () => {
-    Post.find.mockReturnValue(findChain([]));
+  test("guests see posts from every community, marked as not joined", async () => {
+    Post.find.mockReturnValue(
+      findChain([
+        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
+      ])
+    );
 
-    await postService.getFeed({ user: undefined, sort: "new", limit: 20 });
+    const result = await postService.getFeed({
+      user: undefined,
+      sort: "new",
+      limit: 20,
+    });
 
-    expect(Membership.distinct).not.toHaveBeenCalled();
     expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
     expect(Post.find.mock.calls[0][0].status).toBe("active");
+    expect(Membership.find).not.toHaveBeenCalled();
+    expect(result.items[0].isMember).toBe(false);
   });
 
-  test("logged-in users see posts from joined communities", async () => {
-    const joined = ["507f1f77bcf86cd7994390b1", "507f1f77bcf86cd7994390b2"];
-    Membership.distinct.mockResolvedValue(joined);
+  test("logged-in users also see posts from communities they have not joined", async () => {
     Post.find.mockReturnValue(findChain([]));
 
     await postService.getFeed({
@@ -541,10 +553,44 @@ describe("getFeed", () => {
       limit: 20,
     });
 
-    expect(Membership.distinct).toHaveBeenCalledWith("communityId", {
-      userId: authorId,
+    expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
+  });
+
+  test("marks posts from joined communities with isMember true", async () => {
+    Post.find.mockReturnValue(
+      findChain([
+        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
+      ])
+    );
+    mockMemberships([{ communityId }]);
+
+    const result = await postService.getFeed({
+      user: { _id: authorId },
+      sort: "new",
+      limit: 20,
     });
-    expect(Post.find.mock.calls[0][0].communityId).toEqual({ $in: joined });
+
+    expect(Membership.find).toHaveBeenCalledWith({
+      userId: authorId,
+      communityId: { $in: [communityId] },
+    });
+    expect(result.items[0].isMember).toBe(true);
+  });
+
+  test("marks posts from other communities with isMember false", async () => {
+    Post.find.mockReturnValue(
+      findChain([
+        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
+      ])
+    );
+
+    const result = await postService.getFeed({
+      user: { _id: authorId },
+      sort: "new",
+      limit: 20,
+    });
+
+    expect(result.items[0].isMember).toBe(false);
   });
 
   test("adds the user's own vote to each feed post", async () => {
@@ -553,7 +599,6 @@ describe("getFeed", () => {
       4,
       "2026-12-16T10:00:00.000Z"
     );
-    Membership.distinct.mockResolvedValue([]);
     Post.find.mockReturnValue(findChain([post]));
     getUserVotes.mockResolvedValue(new Map([[String(post._id), -1]]));
 
@@ -582,18 +627,5 @@ describe("getFeed", () => {
 
     expect(getUserVotes).not.toHaveBeenCalled();
     expect(result.items[0].userVote).toBe(0);
-  });
-
-  test("users with no memberships see posts from every community", async () => {
-    Membership.distinct.mockResolvedValue([]);
-    Post.find.mockReturnValue(findChain([]));
-
-    await postService.getFeed({
-      user: { _id: authorId },
-      sort: "top",
-      limit: 20,
-    });
-
-    expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
   });
 });

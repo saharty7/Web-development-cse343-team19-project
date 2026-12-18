@@ -15,7 +15,8 @@ export default function FeedPage() {
       getFeed({ sort, cursor: pageParam }, signal),
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    retry: false,
+       retry: (failureCount, error) =>
+      error.response?.status === 401 && failureCount < 1,
   });
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = feedQuery;

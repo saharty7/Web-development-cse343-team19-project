@@ -84,7 +84,7 @@ paths:
       tags:
         - Posts
       summary: Home feed
-      description: Posts from the communities the logged-in user has joined. Guests, and users with no memberships, get posts from all communities.
+      description: Posts from all communities. Each item has isMember (whether the current user joined its community).
       security:
         - {}
         - bearerAuth: []
@@ -309,6 +309,9 @@ components:
     PostItem:
       type: object
       properties:
+        isMember:
+        type: boolean
+        description: Feed only. Whether the current user has joined the post's community.
         _id:
           type: string
         title:

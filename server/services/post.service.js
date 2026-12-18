@@ -142,21 +142,32 @@ async function getCommunityPosts({ communityName, user, sort, cursor, limit }) {
   });
 }
 
-async function getFeed({ user, sort, cursor, limit }) {
-  const filter = {};
-
-  if (user) {
-    const joined = await Membership.distinct("communityId", {
-      userId: user._id,
-    });
-    if (joined.length > 0) {
-      filter.communityId = { $in: joined };
-    }
+async function withMembership(user, items) {
+  if (!user || items.length === 0) {
+    return items.map((item) => ({ ...item, isMember: false }));
   }
 
-  return listPosts({ filter, sort, cursor, limit, user });
+  const communityIds = [
+    ...new Set(items.map((item) => String(item.communityId))),
+  ];
+  const memberships = await Membership.find({
+    userId: user._id,
+    communityId: { $in: communityIds },
+  })
+    .select("communityId")
+    .lean();
+  const joined = new Set(memberships.map((m) => String(m.communityId)));
+
+  return items.map((item) => ({
+    ...item,
+    isMember: joined.has(String(item.communityId)),
+  }));
 }
 
+async function getFeed({ user, sort, cursor, limit }) {
+  const result = await listPosts({ filter: {}, sort, cursor, limit, user });
+  return { ...result, items: await withMembership(user, result.items) };
+}
 async function getPostById({ id, user }) {
   if (!mongoose.isObjectIdOrHexString(id)) {
     throw new AppError("POST_NOT_FOUND", "Post not found", 404);

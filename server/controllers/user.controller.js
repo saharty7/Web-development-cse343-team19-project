@@ -11,6 +11,7 @@ async function saveRewards(req, res) {
 }
 const { listActivity } = require("../services/profileActivity.service");
 const { listVotedPosts } = require("../services/userVotes.service");
+const { listSavedPosts } = require("../services/userSaved.service");
 
 async function getProfile(req, res) {
   const account = await users.findPublicUser(req.validated.params.username, req.user?._id);
@@ -51,6 +52,12 @@ async function getVotedPosts(req, res) {
     .json(await listVotedPosts(req.user._id, direction, page));
 }
 
+async function getSavedPosts(req, res) {
+  res
+    .set("Cache-Control", "no-store")
+    .json(await listSavedPosts(req.user._id, req.validated.query));
+}
+
 module.exports = {
   getRewards,
   saveRewards,
@@ -59,4 +66,5 @@ module.exports = {
   getPosts,
   getComments,
   getVotedPosts,
+  getSavedPosts,
 };

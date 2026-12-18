@@ -9,6 +9,7 @@ const AppError = require("../errors/AppError");
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024;
+const MESSAGE_PAGE_SIZE = 50;
 const REACTIONS = new Set(["👍", "❤️", "😂", "😮", "😢", "🙏"]);
 const publicUserFields = "username avatarUrl";
 
@@ -158,24 +159,47 @@ async function listConversations(userId) {
   });
 }
 
+function messageCursorFilter(before) {
+  if (typeof before !== "string" || !/^[\w-]+$/.test(before) || before.length > 80) {
+    fail("VALIDATION_ERROR", "Invalid message cursor.", 400);
+  }
+  const [timestamp, id, extra] = Buffer.from(before, "base64url").toString("utf8").split("|");
+  const createdAt = new Date(timestamp);
+  if (
+    extra !== undefined ||
+    !/^[a-f0-9]{24}$/.test(id ?? "") ||
+    Number.isNaN(createdAt.getTime()) ||
+    createdAt.toISOString() !== timestamp
+  ) {
+    fail("VALIDATION_ERROR", "Invalid message cursor.", 400);
+  }
+  return {
+    $or: [
+      { createdAt: { $lt: createdAt } },
+      { createdAt, _id: { $lt: new mongoose.Types.ObjectId(id) } },
+    ],
+  };
+}
+
 async function getMessages({ conversationId, userId, before }) {
   const conversation = await requireParticipant(conversationId, userId);
-  const filter = { conversationId };
-  if (before) {
-    const cursor = new Date(before);
-    if (Number.isNaN(cursor.getTime())) fail("VALIDATION_ERROR", "Invalid message cursor.", 400);
-    filter.createdAt = { $lt: cursor };
-  }
+  const filter = { conversationId, ...(before === undefined ? {} : messageCursorFilter(before)) };
   const messages = await ChatMessage.find(filter)
     .sort({ createdAt: -1, _id: -1 })
-    .limit(50)
+    .limit(MESSAGE_PAGE_SIZE + 1)
     .populate("senderId", publicUserFields)
     .populate("reactions.userId", "username")
     .populate("attachmentId", "filename contentType size")
     .lean();
   const otherUserId = conversation.participants.find((id) => !id.equals(userId));
   const peerReceipt = await ChatRead.findOne({ conversationId, userId: otherUserId }).select("lastReadAt").lean();
-  return { messages: messages.reverse(), peerReadAt: peerReceipt?.lastReadAt || null };
+  const hasMore = messages.length > MESSAGE_PAGE_SIZE;
+  if (hasMore) messages.pop();
+  const oldest = messages.at(-1);
+  const nextCursor = hasMore
+    ? Buffer.from(`${oldest.createdAt.toISOString()}|${oldest._id}`).toString("base64url")
+    : null;
+  return { messages: messages.reverse(), peerReadAt: peerReceipt?.lastReadAt || null, nextCursor };
 }
 
 async function markConversationRead({ conversationId, userId }) {
@@ -216,29 +240,34 @@ async function createMessage({ conversationId, userId, type, body = "", gifUrl =
       fail("VALIDATION_ERROR", "GIFs must come from Giphy or Tenor.", 400);
     }
   }
-  if (["image", "video", "file", "voice"].includes(type)) {
-    validId(attachmentId, "attachment ID");
-    const attachment = await ChatAttachment.findOne({ _id: attachmentId, ownerId: userId }).select("_id");
-    if (!attachment) fail("NOT_FOUND", "Uploaded attachment not found.", 404);
-  }
-  const message = await ChatMessage.create({
+  const hasAttachment = ["image", "video", "file", "voice"].includes(type);
+  const message = new ChatMessage({
     conversationId,
     senderId: userId,
     type,
     body: text,
     gifUrl: type === "gif" ? gifUrl : "",
-    attachmentId: ["image", "video", "file", "voice"].includes(type) ? attachmentId : null,
+    attachmentId: hasAttachment ? attachmentId : null,
   });
+  if (hasAttachment) {
+    validId(attachmentId, "attachment ID");
+    // Claim the pending upload and create the message in the same transaction.
+    await ChatAttachment.db.transaction(async (session) => {
+      const claimed = await ChatAttachment.updateOne(
+        { _id: attachmentId, ownerId: userId, conversationId, expiresAt: { $gt: new Date() } },
+        { $unset: { expiresAt: 1 } },
+        { session }
+      );
+      if (!claimed.matchedCount) fail("NOT_FOUND", "Uploaded attachment not found.", 404);
+      await message.save({ session });
+    });
+  } else {
+    await message.save();
+  }
   await Conversation.updateOne(
     { _id: conversation._id },
     { $max: { lastMessageAt: message.createdAt } }
   );
-  if (message.attachmentId) {
-    await ChatAttachment.updateOne(
-      { _id: message.attachmentId, ownerId: userId },
-      { $unset: { expiresAt: 1 } }
-    );
-  }
   return ChatMessage.findById(message._id)
     .populate("senderId", publicUserFields)
     .populate("reactions.userId", "username")
@@ -254,15 +283,25 @@ async function uploadAttachment({ conversationId, userId, filename, contentType,
   const type = String(contentType || "application/octet-stream").toLowerCase().split(";")[0].trim().slice(0, 120);
   const allowed = /^(image\/(png|jpeg|gif|webp|avif)|video\/(mp4|webm|quicktime)|audio\/(webm|ogg|mpeg|mp4|wav|x-m4a|aac)|application\/(octet-stream|pdf|zip|x-zip-compressed|msword|vnd\.[\w.-]+)|text\/(plain|csv))$/;
   if (!allowed.test(type)) fail("VALIDATION_ERROR", "This file type is not supported.", 415);
-  const attachment = await ChatAttachment.create({ ownerId: userId, filename: safeName, contentType: type, size: data.length, data });
+  const attachment = await ChatAttachment.create({
+    conversationId, ownerId: userId, filename: safeName, contentType: type, size: data.length, data,
+  });
   return { _id: attachment._id, filename: attachment.filename, contentType: attachment.contentType, size: attachment.size };
 }
 
 async function getAttachment({ attachmentId, userId }) {
   validId(attachmentId, "attachment ID");
-  const linked = await ChatMessage.findOne({ attachmentId }).select("conversationId").lean();
+  const scope = await ChatAttachment.findById(attachmentId).select("conversationId").lean();
+  if (!scope) fail("NOT_FOUND", "Attachment not found.", 404);
+  let conversationFilter = scope.conversationId;
+  if (conversationFilter) {
+    await requireParticipant(conversationFilter, userId);
+  } else {
+    // Legacy uploads can be linked to more than one conversation.
+    conversationFilter = { $in: await Conversation.distinct("_id", { participants: userId }) };
+  }
+  const linked = await ChatMessage.exists({ attachmentId, conversationId: conversationFilter, deletedAt: null });
   if (!linked) fail("NOT_FOUND", "Attachment not found.", 404);
-  await requireParticipant(linked.conversationId, userId);
   const attachment = await ChatAttachment.findById(attachmentId).select("filename contentType size data").lean();
   if (!attachment) fail("NOT_FOUND", "Attachment not found.", 404);
   let data;
@@ -304,16 +343,24 @@ async function editMessage({ messageId, userId, body }) {
 
 async function deleteMessage({ messageId, userId }) {
   validId(messageId, "message ID");
-  const existing = await ChatMessage.findOne({ _id: messageId, senderId: userId, deletedAt: null }).select("attachmentId").lean();
-  if (!existing) fail("NOT_FOUND", "Message not found.", 404);
+  const deletedAt = new Date();
   const message = await ChatMessage.findOneAndUpdate(
     { _id: messageId, senderId: userId, deletedAt: null },
-    { $set: { body: "", gifUrl: "", attachmentId: null, deletedAt: new Date() }, $unset: { reactions: 1 } },
-    { new: true }
-  );
+    { $set: { body: "", gifUrl: "", attachmentId: null, deletedAt }, $unset: { reactions: 1 } },
+    { returnDocument: "before" }
+  ).select("attachmentId conversationId").lean();
   if (!message) fail("NOT_FOUND", "Message not found.", 404);
-  if (existing.attachmentId) await ChatAttachment.deleteOne({ _id: existing.attachmentId, ownerId: userId });
-  return { _id: message._id, deletedAt: message.deletedAt };
+
+  const { attachmentId, conversationId } = message;
+  // Older messages may share a file. Sent uploads cannot acquire new links.
+  if (attachmentId && !(await ChatMessage.exists({ attachmentId, deletedAt: null }))) {
+    await ChatAttachment.deleteOne({
+      _id: attachmentId,
+      ownerId: userId,
+      $or: [{ conversationId }, { conversationId: { $exists: false } }],
+    });
+  }
+  return { _id: message._id, deletedAt };
 }
 
 async function toggleReaction({ messageId, userId, emoji }) {

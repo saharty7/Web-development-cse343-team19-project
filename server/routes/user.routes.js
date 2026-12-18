@@ -63,12 +63,18 @@ router.patch(
   validate(schema.updateProfile),
   controller.updateProfile
 );
-// Only the signed-in user can read their own votes, so there is no username.
+// Only the signed-in user can read their own votes or saved posts.
 router.get(
   "/me/votes",
   requireAuth,
   validate(schema.votedPostsQuery, "query"),
   controller.getVotedPosts
+);
+router.get(
+  "/me/saved",
+  requireAuth,
+  validateActivity,
+  controller.getSavedPosts
 );
 router.get(
   "/:username/posts",

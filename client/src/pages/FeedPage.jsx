@@ -4,19 +4,23 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getFeed } from "../api/posts";
 import PostCard from "../components/PostCard";
+import { useAuth } from "../hooks/useAuth";
 
 export default function FeedPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const sort = searchParams.get("sort") === "top" ? "top" : "new";
   const sentinel = useRef(null);
 
+  const { user, isLoading } = useAuth();
   const feedQuery = useInfiniteQuery({
-    queryKey: ["feed", sort],
+    queryKey: ["feed", sort, user?._id ?? "guest"],
+    enabled: !isLoading,
     queryFn: ({ pageParam, signal }) =>
       getFeed({ sort, cursor: pageParam }, signal),
     initialPageParam: undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    retry: false,
+    retry: (failureCount, error) =>
+      error.response?.status === 401 && failureCount < 1,
   });
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = feedQuery;
@@ -89,7 +93,7 @@ export default function FeedPage() {
         </div>
       )}
 
-      {!feedQuery.isPending && !feedQuery.isError && posts.length === 0 && (
+      {!feedQuery.isPending && !feedQuery.isError && !hasNextPage && posts.length === 0 && (
         <div className="activity-state panel">
           <h2 className="text-lg font-bold">Nothing to show yet</h2>
           <p className="mt-1 max-w-md text-sm text-muted">

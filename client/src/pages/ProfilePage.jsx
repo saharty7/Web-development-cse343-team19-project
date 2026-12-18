@@ -17,13 +17,12 @@ import { useBlocked } from "../hooks/useSafety";
 import Avatar from "../components/Avatar";
 import ProfileRewards, { ProfileBanner, ConnectionIcons, ProfileShowcase } from "../components/ProfileRewards";
 import PostCard from "../components/PostCard";
+import SavedPosts from "../components/SavedPosts";
 import { useAuth } from "../hooks/useAuth";
 
 const publicTabs = ["Overview", "Posts", "Comments"];
 const ownerTabs = ["Saved", "Upvoted", "Downvoted"];
-const placeholders = {
-  saved: "Saved items will appear here when saving is available.",
-};
+
 // Only the owner sees these tabs, so they wait for the session to load.
 const ownerTabIds = ["saved", "upvoted", "downvoted"];
 const voteDirections = { upvoted: "up", downvoted: "down" };
@@ -434,11 +433,8 @@ export default function ProfilePage() {
           <Overview username={user.username} />
         ) : Object.hasOwn(voteDirections, tab) ? (
           <VotedPosts direction={voteDirections[tab]} userId={user._id} />
-        ) : Object.hasOwn(placeholders, tab) ? (
-          <ActivityState
-            title={`${tabs.find((label) => label.toLowerCase() === tab)} activity`}
-            description={placeholders[tab]}
-          />
+        ) : tab === "saved" ? (
+          <SavedPosts userId={user._id} />
         ) : (
           <ProfileActivity username={user.username} type={tab} />
         )}

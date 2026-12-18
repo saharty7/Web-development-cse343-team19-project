@@ -26,6 +26,7 @@ import {
   updateCommunity,
 } from "../api/communities";
 import CommunityIcon from "../components/CommunityIcon";
+import PostMedia from "../components/PostMedia";
 import VoteButtons from "../components/VoteButtons";
 import CommentReportsPanel from "../components/comments/CommentReportsPanel";
 import { useAuth } from "../hooks/useAuth";
@@ -118,6 +119,8 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
             </p>
           )}
         </Link>
+
+        <PostMedia media={post.media} title={post.title} />
 
         <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
           <Link

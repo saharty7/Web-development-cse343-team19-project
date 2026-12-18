@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const schema = new mongoose.Schema(
   {
+    conversationId: { type: mongoose.Schema.Types.ObjectId, ref: "Conversation", required: true },
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     filename: { type: String, required: true, maxlength: 180 },
     contentType: { type: String, required: true, maxlength: 120 },

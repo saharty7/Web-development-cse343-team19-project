@@ -29,8 +29,10 @@ jest.mock(
 );
 
 jest.mock("../services/post.service");
+jest.mock("../services/savedPost.service");
 
 const postService = require("../services/post.service");
+const savedPostService = require("../services/savedPost.service");
 const postRoutes = require("../routes/post.routes");
 
 function createTestApp() {
@@ -329,6 +331,56 @@ describe("Post API routes", () => {
 
       expect(res.statusCode).toBe(403);
       expect(res.body.error.code).toBe("FORBIDDEN");
+    });
+  });
+  describe("PUT and DELETE /api/posts/:id/save", () => {
+    test("PUT returns 401 when not authenticated", async () => {
+      const res = await request(app).put(`/api/posts/${postId}/save`);
+
+      expect(res.statusCode).toBe(401);
+      expect(savedPostService.savePost).not.toHaveBeenCalled();
+    });
+
+    test("PUT saves the post", async () => {
+      savedPostService.savePost.mockResolvedValue({ postId, isSaved: true });
+
+      const res = await request(app)
+        .put(`/api/posts/${postId}/save`)
+        .set("x-test-user-id", userId);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toEqual({ postId, isSaved: true });
+      expect(savedPostService.savePost).toHaveBeenCalledWith({
+        userId,
+        postId,
+      });
+    });
+
+    test("PUT returns 404 for a missing post", async () => {
+      savedPostService.savePost.mockRejectedValue(
+        httpError(404, "POST_NOT_FOUND", "Post not found")
+      );
+
+      const res = await request(app)
+        .put(`/api/posts/${postId}/save`)
+        .set("x-test-user-id", userId);
+
+      expect(res.statusCode).toBe(404);
+      expect(res.body.error.code).toBe("POST_NOT_FOUND");
+    });
+
+    test("DELETE removes the save", async () => {
+      savedPostService.unsavePost.mockResolvedValue({
+        postId,
+        isSaved: false,
+      });
+
+      const res = await request(app)
+        .delete(`/api/posts/${postId}/save`)
+        .set("x-test-user-id", userId);
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.isSaved).toBe(false);
     });
   });
 });

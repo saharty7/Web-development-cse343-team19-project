@@ -25,6 +25,18 @@ export async function getVotedPosts(direction, cursor, signal) {
   };
 }
 
+// Posts the signed-in user saved, newest save first.
+export async function getSavedPosts(cursor, signal) {
+  const response = await api.get("/users/me/saved", {
+    params: { cursor },
+    signal,
+  });
+  return {
+    items: response.data.items ?? [],
+    nextCursor: response.data.nextCursor ?? null,
+  };
+}
+
 export async function updateProfile(fields) {
   return (await api.patch("/users/me", fields)).data.user;
 }

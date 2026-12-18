@@ -11,16 +11,21 @@ jest.mock("../models/Community", () => ({
   findById: jest.fn(),
 }));
 jest.mock("../models/Membership", () => ({
-  distinct: jest.fn(),
+  find: jest.fn(),
 }));
 jest.mock("../services/vote.service", () => ({
   getUserVotes: jest.fn(),
 }));
-
+jest.mock("../services/savedPost.service", () => ({
+  getSavedPostIds: jest.fn(),
+}));
+jest.mock("../services/media.service");
+const { uploadPostMediaFile, deletePostMediaFile } = require("../services/media.service");
 const Post = require("../models/Post");
 const Community = require("../models/Community");
 const Membership = require("../models/Membership");
 const { getUserVotes } = require("../services/vote.service");
+const { getSavedPostIds } = require("../services/savedPost.service");
 const postService = require("../services/post.service");
 
 const authorId = "507f1f77bcf86cd799439011";
@@ -79,12 +84,18 @@ function listedPost(id, score, createdAt) {
 function decodeCursor(cursor) {
   return JSON.parse(Buffer.from(cursor, "base64url").toString());
 }
-
+function mockMemberships(memberships) {
+  Membership.find.mockReturnValue({
+    select: jest.fn().mockReturnThis(),
+    lean: jest.fn().mockResolvedValue(memberships),
+  });
+}
 beforeEach(() => {
   jest.resetAllMocks();
-  getUserVotes.mockResolvedValue(new Map());
+  getUserVotes.mockResolvedValue(new Map()); 
+  getSavedPostIds.mockResolvedValue(new Set());
+  mockMemberships([]);
 });
-
 describe("createPost", () => {
   test("throws COMMUNITY_NOT_FOUND when the community is missing", async () => {
     Community.findOne.mockResolvedValue(null);
@@ -98,6 +109,26 @@ describe("createPost", () => {
       })
     ).rejects.toMatchObject({ code: "COMMUNITY_NOT_FOUND", status: 404 });
     expect(Post.create).not.toHaveBeenCalled();
+  });
+
+  test("cleans up uploaded media when creating the post fails", async () => {
+    Community.findOne.mockResolvedValue({ _id: communityId, name: "webdev" });
+    const file = { mimetype: "image/png" };
+    const media = { fileId: postId, type: "image", url: "/api/media/" + postId };
+    uploadPostMediaFile.mockResolvedValue(media);
+    const createError = new Error("Post write failed");
+    Post.create.mockRejectedValue(createError);
+
+    await expect(postService.createPost({
+      user: { _id: authorId },
+      communityName: "webdev",
+      title: "Hello",
+      file,
+    })).rejects.toBe(createError);
+
+    expect(uploadPostMediaFile).toHaveBeenCalledWith(file);
+    expect(Post.create).toHaveBeenCalledWith(expect.objectContaining({ media }));
+    expect(deletePostMediaFile).toHaveBeenCalledWith(media.fileId);
   });
 
   test("creates the post for the logged-in user", async () => {
@@ -125,6 +156,18 @@ describe("createPost", () => {
 });
 
 describe("getPostById", () => {
+  test("marks posts the user has saved", async () => {
+    Post.findOne.mockReturnValue(findOneChain(populatedPost()));
+    getSavedPostIds.mockResolvedValue(new Set([postId]));
+
+    const post = await postService.getPostById({
+      id: postId,
+      user: { _id: strangerId },
+    });
+
+    expect(getSavedPostIds).toHaveBeenCalledWith(strangerId, [postId]);
+    expect(post.isSaved).toBe(true);
+  });
   test("returns 404 for an invalid id without querying the database", async () => {
     await expect(
       postService.getPostById({ id: "bogus", user: undefined })
@@ -520,31 +563,86 @@ describe("getCommunityPosts", () => {
 });
 
 describe("getFeed", () => {
-  test("guests see posts from every community", async () => {
-    Post.find.mockReturnValue(findChain([]));
+  test("guests see posts from every community, marked as not joined", async () => {
+    Post.find.mockReturnValue(
+      findChain([
+        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
+      ])
+    );
 
-    await postService.getFeed({ user: undefined, sort: "new", limit: 20 });
+    const result = await postService.getFeed({
+      user: undefined,
+      sort: "new",
+      limit: 20,
+    });
 
-    expect(Membership.distinct).not.toHaveBeenCalled();
     expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
     expect(Post.find.mock.calls[0][0].status).toBe("active");
+    expect(Membership.find).not.toHaveBeenCalled();
+    expect(result.items[0].isMember).toBe(false);
   });
 
-  test("logged-in users see posts from joined communities", async () => {
-    const joined = ["507f1f77bcf86cd7994390b1", "507f1f77bcf86cd7994390b2"];
-    Membership.distinct.mockResolvedValue(joined);
-    Post.find.mockReturnValue(findChain([]));
+  test("skips a post with no community and keeps later guest pages reachable", async () => {
+    const orphan = populatedPost({ communityId: null });
+    const visible = listedPost(
+      "507f1f77bcf86cd7994390a1",
+      1,
+      "2026-12-15T01:00:00.000Z"
+    );
+    Post.find
+      .mockReturnValueOnce(findChain([orphan, visible]))
+      .mockReturnValueOnce(findChain([visible]));
 
-    await postService.getFeed({
+    const first = await postService.getFeed({ sort: "new", limit: 1 });
+    expect(first.items).toEqual([]);
+    expect(decodeCursor(first.nextCursor).id).toBe(String(orphan._id));
+
+    const next = await postService.getFeed({
+      sort: "new",
+      limit: 1,
+      cursor: first.nextCursor,
+    });
+    expect(next.items).toMatchObject([{ _id: visible._id, isMember: false }]);
+    expect(next.nextCursor).toBeNull();
+  });
+
+  test.each([
+    ["new", { createdAt: -1, _id: -1 }, ["other", "webdev"]],
+    ["top", { score: -1, _id: -1 }, ["webdev", "other"]],
+  ])("shows joined and unjoined communities in %s order", async (sort, order, names) => {
+    const joined = listedPost("507f1f77bcf86cd7994390a1", 10, "2026-12-15T01:00:00.000Z");
+    const unjoined = {
+      ...listedPost("507f1f77bcf86cd7994390a2", 1, "2026-12-16T01:00:00.000Z"),
+      communityId: { _id: "507f1f77bcf86cd799439056", name: "other" },
+    };
+    const chain = findChain(sort === "top" ? [joined, unjoined] : [unjoined, joined]);
+    Post.find.mockReturnValue(chain);
+    mockMemberships([{ communityId: communityId }]);
+
+    const result = await postService.getFeed({ user: { _id: authorId }, sort, limit: 20 });
+
+    expect(Post.find).toHaveBeenCalledWith({ status: "active" });
+    expect(chain.sort).toHaveBeenCalledWith(order);
+    expect(result.items.map(({ community, isMember }) => [community.name, isMember])).toEqual(
+      names.map((name) => [name, name === "webdev"])
+    );
+  });
+
+  test("shows all communities to a signed-in user with no memberships", async () => {
+    Post.find.mockReturnValue(
+      findChain([
+        listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
+      ])
+    );
+
+    const result = await postService.getFeed({
       user: { _id: authorId },
       sort: "new",
       limit: 20,
     });
 
-    expect(Membership.distinct).toHaveBeenCalledWith("communityId", {
-      userId: authorId,
-    });
-    expect(Post.find.mock.calls[0][0].communityId).toEqual({ $in: joined });
+    expect(Post.find).toHaveBeenCalledWith({ status: "active" });
+    expect(result.items[0].isMember).toBe(false);
   });
 
   test("adds the user's own vote to each feed post", async () => {
@@ -553,7 +651,6 @@ describe("getFeed", () => {
       4,
       "2026-12-16T10:00:00.000Z"
     );
-    Membership.distinct.mockResolvedValue([]);
     Post.find.mockReturnValue(findChain([post]));
     getUserVotes.mockResolvedValue(new Map([[String(post._id), -1]]));
 
@@ -582,18 +679,5 @@ describe("getFeed", () => {
 
     expect(getUserVotes).not.toHaveBeenCalled();
     expect(result.items[0].userVote).toBe(0);
-  });
-
-  test("users with no memberships see posts from every community", async () => {
-    Membership.distinct.mockResolvedValue([]);
-    Post.find.mockReturnValue(findChain([]));
-
-    await postService.getFeed({
-      user: { _id: authorId },
-      sort: "top",
-      limit: 20,
-    });
-
-    expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
   });
 });

@@ -24,5 +24,6 @@ const schema = new mongoose.Schema(
 );
 
 schema.index({ conversationId: 1, createdAt: -1, _id: -1 });
+schema.index({ attachmentId: 1 }, { partialFilterExpression: { attachmentId: { $type: "objectId" } } });
 
 module.exports = mongoose.model("ChatMessage", schema);

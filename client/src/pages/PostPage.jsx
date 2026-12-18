@@ -12,6 +12,9 @@ import SummarizeButton from "../components/ai/SummarizeButton";
 import SummaryLoader from "../components/ai/SummaryLoader";
 import SummaryCard from "../components/ai/SummaryCard";
 import VoteButtons from "../components/VoteButtons";
+import ShareButton from "../components/ShareButton";
+import SaveButton from "../components/SaveButton";
+import PostMedia from "../components/PostMedia";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -44,7 +47,8 @@ export default function PostPage() {
   const postQuery = useQuery({
     queryKey: ["post", id],
     queryFn: ({ signal }) => getPost(id, signal),
-    retry: false,
+    retry: (failureCount, error) =>
+      error.response?.status === 401 && failureCount < 1,
   });
 
   const updateMutation = useMutation({
@@ -206,7 +210,7 @@ export default function PostPage() {
               summarizeMutation.data?.cached ?? post.summary?.text
             )}
           />
-
+        <PostMedia media={post.media} title={post.title} />
           {actionError && (
             <p role="alert" className="notice-error mt-3">
               {actionError}
@@ -254,6 +258,8 @@ export default function PostPage() {
             <span className="rounded-full bg-cream px-3 py-1">
               <Counter value={post.commentCount ?? 0} /> comments
             </span>
+            <ShareButton postId={post._id} />
+            <SaveButton post={post} />
             {post.isAuthor && !isEditing && (
               <button
                 type="button"

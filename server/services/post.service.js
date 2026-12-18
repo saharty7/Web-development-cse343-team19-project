@@ -4,8 +4,10 @@ const Membership = require("../models/Membership");
 const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
 const { getUserVotes } = require("./vote.service");
+const { getSavedPostIds } = require("./savedPost.service");
 const canModerate = require("../utils/canModerate");
 const { clearPostSummary } = require("./postSummary.service");
+const { uploadPostMediaFile, deletePostMediaFile } = require("./media.service");
 
 const AUTHOR_FIELDS = "username avatarUrl";
 
@@ -63,19 +65,34 @@ function formatPost(post) {
   };
 }
 
-async function createPost({ user, communityName, title, body }) {
+async function createPost({ user, communityName, title, body, file }) {
   const community = await Community.findOne({ name: communityName });
 
   if (!community) {
     throw new AppError("COMMUNITY_NOT_FOUND", "Community not found", 404);
   }
 
-  const post = await Post.create({
-    communityId: community._id,
-    authorId: user._id,
-    title,
-    body,
-  });
+  const media = file ? await uploadPostMediaFile(file) : null;
+
+  let post;
+  try {
+    post = await Post.create({
+      communityId: community._id,
+      authorId: user._id,
+      title,
+      body,
+      ...(media ? { media } : {}),
+    });
+  } catch (err) {
+    if (media) {
+      try {
+        await deletePostMediaFile(media.fileId);
+      } catch (cleanupError) {
+        console.error("Failed to clean up post media", media.fileId, cleanupError);
+      }
+    }
+    throw err;
+  }
 
   return {
     ...post.toObject(),
@@ -87,7 +104,6 @@ async function createPost({ user, communityName, title, body }) {
     },
   };
 }
-
 // Adds the signed-in user's own vote (1, -1 or 0) to each post.
 async function withUserVotes(user, posts) {
   const votes = user
@@ -100,6 +116,21 @@ async function withUserVotes(user, posts) {
   return posts.map((post) => ({
     ...post,
     userVote: votes.get(String(post._id)) ?? 0,
+  }));
+}
+
+// Adds whether the signed-in user saved each post.
+async function withSaved(user, posts) {
+  const saved = user
+    ? await getSavedPostIds(
+        user._id,
+        posts.map((post) => post._id)
+      )
+    : new Set();
+
+  return posts.map((post) => ({
+    ...post,
+    isSaved: saved.has(String(post._id)),
   }));
 }
 
@@ -121,7 +152,10 @@ async function listPosts({ filter, sort, cursor, limit, user }) {
   const page = hasMore ? posts.slice(0, limit) : posts;
 
   return {
-    items: await withUserVotes(user, page.map(formatPost)),
+    items: await withSaved(
+      user,
+      await withUserVotes(user, page.map(formatPost))
+    ),
     nextCursor: hasMore ? encodeCursor(sort, page[page.length - 1]) : null,
   };
 }
@@ -143,18 +177,18 @@ async function getCommunityPosts({ communityName, user, sort, cursor, limit }) {
 }
 
 async function getFeed({ user, sort, cursor, limit }) {
-  const filter = {};
+  const memberships = user
+    ? await Membership.find({ userId: user._id }).select("communityId").lean()
+    : [];
+  const communityIds = memberships.map(({ communityId }) => communityId);
+  const hasMemberships = communityIds.length > 0;
+  const filter = hasMemberships ? { communityId: { $in: communityIds } } : {};
+  const result = await listPosts({ filter, sort, cursor, limit, user });
 
-  if (user) {
-    const joined = await Membership.distinct("communityId", {
-      userId: user._id,
-    });
-    if (joined.length > 0) {
-      filter.communityId = { $in: joined };
-    }
-  }
-
-  return listPosts({ filter, sort, cursor, limit, user });
+  return {
+    ...result,
+    items: result.items.map((item) => ({ ...item, isMember: hasMemberships })),
+  };
 }
 
 async function getPostById({ id, user }) {
@@ -171,7 +205,10 @@ async function getPostById({ id, user }) {
     throw new AppError("POST_NOT_FOUND", "Post not found", 404);
   }
 
-  const [formatted] = await withUserVotes(user, [formatPost(post)]);
+  const [formatted] = await withSaved(
+    user,
+    await withUserVotes(user, [formatPost(post)])
+  );
 
   return {
     ...formatted,

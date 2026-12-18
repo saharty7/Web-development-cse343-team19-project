@@ -10,7 +10,7 @@ paths:
     post:
       tags:
         - Posts
-      summary: Create a post in a community
+      summary: Create a post in a community (text, image, or video)
       security:
         - bearerAuth: []
       parameters:
@@ -21,6 +21,23 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CreatePostRequest"
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - title
+              properties:
+                title:
+                  type: string
+                  minLength: 1
+                  maxLength: 300
+                body:
+                  type: string
+                  maxLength: 40000
+                media:
+                  type: string
+                  format: binary
+                  description: Optional image (JPG/PNG/GIF/WEBP <= 5 MB) or video (MP4/WEBM/MOV <= 25 MB).
       responses:
         "201":
           description: Post created
@@ -84,7 +101,7 @@ paths:
       tags:
         - Posts
       summary: Home feed
-      description: Posts from the communities the logged-in user has joined. Guests, and users with no memberships, get posts from all communities.
+      description: Posts from all communities. Each item has isMember (whether the current user joined its community).
       security:
         - {}
         - bearerAuth: []
@@ -107,6 +124,30 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Invalid or expired token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /media/{id}:
+    get:
+      tags:
+        - Posts
+      summary: Stream an uploaded post image or video
+      description: Supports HTTP Range requests for video playback and seeking.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Full media file stream
+        "206":
+          description: Partial content stream for Range requests
+        "404":
+          description: Media not found (MEDIA_NOT_FOUND)
           content:
             application/json:
               schema:
@@ -223,6 +264,82 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /posts/{id}/save:
+    put:
+      tags:
+        - Posts
+      summary: Save a post
+      description: Idempotent. Saving an already saved post still returns 200.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post is saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavePostResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Post not found (POST_NOT_FOUND)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Posts
+      summary: Remove a post from your saved posts
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post is no longer saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavePostResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /users/me/saved:
+    get:
+      tags:
+        - Posts
+      summary: List the posts you saved
+      description: Newest save first. Only you can read your saved posts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of saved posts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostListResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -306,6 +423,21 @@ components:
           type: string
         name:
           type: string
+    PostMedia:
+      type: object
+      properties:
+        url:
+          type: string
+          nullable: true
+        type:
+          type: string
+          enum:
+            - image
+            - video
+          nullable: true
+        fileId:
+          type: string
+          nullable: true
     PostItem:
       type: object
       properties:
@@ -315,6 +447,8 @@ components:
           type: string
         body:
           type: string
+        media:
+          $ref: "#/components/schemas/PostMedia"
         score:
           type: integer
         commentCount:
@@ -341,6 +475,12 @@ components:
           $ref: "#/components/schemas/PostCommunity"
         author:
           $ref: "#/components/schemas/PostAuthor"
+        isMember:
+          type: boolean
+          description: Feed only. Whether the current user has joined the post's community.
+        isSaved:
+          type: boolean
+          description: Whether the current user saved this post. Always false for guests.
     PostDetails:
       allOf:
         - $ref: "#/components/schemas/PostItem"
@@ -380,6 +520,13 @@ components:
           enum:
             - deleted
             - removed
+    SavePostResponse:
+      type: object
+      properties:
+        postId:
+          type: string
+        isSaved:
+          type: boolean
     ErrorResponse:
       type: object
       properties:

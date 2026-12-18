@@ -4,6 +4,8 @@ const Post = require("../models/Post");
 const AppError = require("../errors/AppError");
 const { AUTHOR_FIELDS, formatPost } = require("./post.service");
 
+const { getSavedPostIds } = require("./savedPost.service");
+
 const VALUES = { up: 1, down: -1 };
 
 // The cursor points at the last vote of a page: "<voteTime>|<voteId>".
@@ -60,14 +62,15 @@ async function listVotedPosts(userId, direction, { limit, cursor }) {
   // Removed or deleted posts, and posts without a community, are left out.
   const items = votes
     .map((vote) => postsById.get(String(vote.postId)))
-    .filter((post) => post?.communityId)
-    .map((post) => ({
-      ...formatPost(post),
-      userVote: VALUES[direction],
-    }));
+    .filter((post) => post?.communityId);
+  const saved = await getSavedPostIds(userId, items.map((post) => post._id));
 
   return {
-    items,
+    items: items.map((post) => ({
+      ...formatPost(post),
+      userVote: VALUES[direction],
+      isSaved: saved.has(String(post._id)),
+    })),
     nextCursor: hasMore ? encodeCursor(votes.at(-1)) : null,
   };
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   deleteMessage,
@@ -543,13 +543,16 @@ export default function ChatPage() {
   });
   const activeConversation = conversations.data?.find((item) => item._id === selectedId);
   const themeClass = CHAT_THEMES[chatTheme] || CHAT_THEMES.classic;
-  const messages = useQuery({
+  const messages = useInfiniteQuery({
     queryKey: ["chat-messages", selectedId],
-    queryFn: ({ signal }) => getMessages(selectedId, signal),
+    queryFn: ({ pageParam, signal }) => getMessages(selectedId, signal, pageParam),
+    initialPageParam: undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     enabled: Boolean(selectedId),
     refetchInterval: 5000,
   });
-  const messageCount = messages.data?.messages?.length || 0;
+  const latestPage = messages.data?.pages[0];
+  const latestMessageId = latestPage?.messages.at(-1)?._id;
   const startMutation = useMutation({ mutationFn: openConversation });
   const cacheConversation = useCallback((conversation) => {
     queryClient.setQueryData(["chat-conversations"], (current = []) => {
@@ -575,8 +578,8 @@ export default function ChatPage() {
   }, [toUsername, startMutation, queryClient, setSearchParams, cacheConversation]);
 
   useEffect(() => {
-    if (messageCount) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messageCount, selectedId]);
+    if (latestMessageId) bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [latestMessageId, selectedId]);
 
   useEffect(() => {
     setChatTheme(activeConversation?.theme || "classic");
@@ -584,9 +587,8 @@ export default function ChatPage() {
 
   useEffect(() => {
     const markRead = () => {
-      if (!selectedId || minimized || document.visibilityState !== "visible" || !messages.data?.messages) return;
-      const latestId = messages.data.messages.at(-1)?._id || "empty";
-      const marker = `${selectedId}:${latestId}`;
+      if (!selectedId || minimized || document.visibilityState !== "visible" || !latestPage) return;
+      const marker = `${selectedId}:${latestMessageId || "empty"}`;
       if (readMarkerRef.current === marker) return;
       readMarkerRef.current = marker;
       markConversationRead(selectedId)
@@ -596,7 +598,7 @@ export default function ChatPage() {
     markRead();
     document.addEventListener("visibilitychange", markRead);
     return () => document.removeEventListener("visibilitychange", markRead);
-  }, [messages.data, selectedId, minimized, queryClient]);
+  }, [latestPage, latestMessageId, selectedId, minimized, queryClient]);
 
   useEffect(() => {
     if (!gifOpen || !GIPHY_KEY) return undefined;
@@ -647,7 +649,12 @@ export default function ChatPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["chat-conversations"] }),
   });
 
-  const sortedMessages = useMemo(() => messages.data?.messages || [], [messages.data]);
+  const sortedMessages = useMemo(
+    () => messages.data?.pages.slice().reverse().flatMap((page) => page.messages) || [],
+    [messages.data]
+  );
+  const lastOwnId = sortedMessages.findLast((item) => item.senderId?._id === user?._id)?._id;
+  const peerReadAt = latestPage?.peerReadAt ? Date.parse(latestPage.peerReadAt) : 0;
 
   useEffect(() => {
     if (!voiceDraft) {
@@ -915,10 +922,20 @@ export default function ChatPage() {
                 <div data-chat-scroll className={`relative flex-1 overflow-y-auto px-3 py-4 transition-colors duration-500 sm:px-5 ${themeClass.background}`} aria-live="polite">
                   <ChatThemeDoodles color={themeClass.accent} />
                   <div className="relative z-10 space-y-2">
-                  {messages.isPending ? <p role="status" className="text-center text-sm text-muted">Loading messages…</p> : messages.isError ? <button className="mx-auto block text-sm text-red-700" onClick={() => messages.refetch()}>Could not load messages. Retry.</button> : sortedMessages.length ? sortedMessages.map((message) => {
+                  {messages.hasNextPage && (
+                    <button
+                      type="button"
+                      className="mx-auto block text-sm text-muted"
+                      disabled={messages.isFetching}
+                      onClick={() => messages.fetchNextPage()}
+                    >
+                      {messages.isFetchingNextPage ? "Loading earlier messages…" :
+                        messages.isFetchNextPageError ? "Retry loading earlier messages" : "Load earlier messages"}
+                    </button>
+                  )}
+                  {messages.isPending ? <p role="status" className="text-center text-sm text-muted">Loading messages…</p> : messages.isLoadingError ? <button className="mx-auto block text-sm text-red-700" onClick={() => messages.refetch()}>Could not load messages. Retry.</button> : sortedMessages.length ? sortedMessages.map((message) => {
                     const own = message.senderId?._id === user?._id;
-                    const lastOwn = own && message._id === [...sortedMessages].reverse().find((item) => item.senderId?._id === user?._id)?._id;
-                    const peerReadAt = messages.data?.peerReadAt ? Date.parse(messages.data.peerReadAt) : 0;
+                    const lastOwn = own && message._id === lastOwnId;
                     const readStatus = lastOwn ? (peerReadAt >= Date.parse(message.createdAt) ? "Read" : "Sent") : null;
                     return <MessageBubble key={message._id} message={{ ...message, currentUserId: user?._id }} own={own} themeClass={themeClass} readStatus={readStatus} onEdit={(messageId, body) => editMutation.mutateAsync({ messageId, body })} onDelete={(messageId) => { if (window.confirm("Delete this message for both people?")) deleteMutation.mutate(messageId); }} onReact={(messageId, emoji) => reactionMutation.mutate({ messageId, emoji })} />;
                   }) : <p className="py-10 text-center text-sm text-muted">No messages yet. Say hello.</p>}

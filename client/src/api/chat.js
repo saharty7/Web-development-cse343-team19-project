@@ -8,9 +8,12 @@ export async function openConversation(username) {
   return (await api.post("/chat/conversations", { username })).data.conversation;
 }
 
-export async function getMessages(conversationId, signal) {
+export async function getMessages(conversationId, signal, before) {
   return (
-    await api.get(`/chat/conversations/${conversationId}/messages`, { signal })
+    await api.get(`/chat/conversations/${conversationId}/messages`, {
+      params: { before },
+      signal,
+    })
   ).data;
 }
 

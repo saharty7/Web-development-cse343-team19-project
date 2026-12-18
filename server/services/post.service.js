@@ -7,7 +7,7 @@ const { getUserVotes } = require("./vote.service");
 const { getSavedPostIds } = require("./savedPost.service");
 const canModerate = require("../utils/canModerate");
 const { clearPostSummary } = require("./postSummary.service");
-const { uploadPostMediaFile } = require("./media.service");
+const { uploadPostMediaFile, deletePostMediaFile } = require("./media.service");
 
 const AUTHOR_FIELDS = "username avatarUrl";
 
@@ -74,13 +74,25 @@ async function createPost({ user, communityName, title, body, file }) {
 
   const media = file ? await uploadPostMediaFile(file) : null;
 
-  const post = await Post.create({
-    communityId: community._id,
-    authorId: user._id,
-    title,
-    body,
-    ...(media ? { media } : {}),
-  });
+  let post;
+  try {
+    post = await Post.create({
+      communityId: community._id,
+      authorId: user._id,
+      title,
+      body,
+      ...(media ? { media } : {}),
+    });
+  } catch (err) {
+    if (media) {
+      try {
+        await deletePostMediaFile(media.fileId);
+      } catch (cleanupError) {
+        console.error("Failed to clean up post media", media.fileId, cleanupError);
+      }
+    }
+    throw err;
+  }
 
   return {
     ...post.toObject(),
@@ -164,31 +176,19 @@ async function getCommunityPosts({ communityName, user, sort, cursor, limit }) {
   });
 }
 
-async function withMembership(user, items) {
-  if (!user || items.length === 0) {
-    return items.map((item) => ({ ...item, isMember: false }));
-  }
-
-  const communityIds = [
-    ...new Set(items.map((item) => String(item.communityId))),
-  ];
-  const memberships = await Membership.find({
-    userId: user._id,
-    communityId: { $in: communityIds },
-  })
-    .select("communityId")
-    .lean();
-  const joined = new Set(memberships.map((m) => String(m.communityId)));
-
-  return items.map((item) => ({
-    ...item,
-    isMember: joined.has(String(item.communityId)),
-  }));
-}
-
 async function getFeed({ user, sort, cursor, limit }) {
-  const result = await listPosts({ filter: {}, sort, cursor, limit, user });
-  return { ...result, items: await withMembership(user, result.items) };
+  const memberships = user
+    ? await Membership.find({ userId: user._id }).select("communityId").lean()
+    : [];
+  const communityIds = memberships.map(({ communityId }) => communityId);
+  const hasMemberships = communityIds.length > 0;
+  const filter = hasMemberships ? { communityId: { $in: communityIds } } : {};
+  const result = await listPosts({ filter, sort, cursor, limit, user });
+
+  return {
+    ...result,
+    items: result.items.map((item) => ({ ...item, isMember: hasMemberships })),
+  };
 }
 
 async function getPostById({ id, user }) {

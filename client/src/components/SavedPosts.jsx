@@ -39,7 +39,7 @@ export default function SavedPosts({ userId }) {
 
   const posts = saved.data.pages.flatMap((page) => page.items);
 
-  if (!posts.length) {
+  if (!posts.length && !saved.hasNextPage) {
     return (
       <div className="activity-state">
         <h2 className="text-lg font-bold">No saved posts yet.</h2>

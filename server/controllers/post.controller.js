@@ -28,7 +28,7 @@ async function createPost(req, res, next) {
       });
     }
 
-  const post = await postService.createPost({
+    const post = await postService.createPost({
       user: req.user,
       communityName: req.params.name.trim(),
       title: parsed.data.title,
@@ -151,6 +151,7 @@ async function unsavePost(req, res, next) {
 }
 async function getPostMedia(req, res, next) {
   try {
+    res.setHeader("Cache-Control", "no-store");
     const { bucket, objectId, file } = await mediaService.findMediaFile(
       req.params.id
     );
@@ -162,7 +163,6 @@ async function getPostMedia(req, res, next) {
     res.setHeader("Content-Type", contentType);
     res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
     res.setHeader("Accept-Ranges", "bytes");
-    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
 
     const rangeHeader = req.headers.range;
     if (rangeHeader && file.length > 0) {

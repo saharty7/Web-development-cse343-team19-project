@@ -3,14 +3,17 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { getFeed } from "../api/posts";
 import PostCard from "../components/PostCard";
+import { useAuth } from "../hooks/useAuth";
 
 export default function FeedPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const sort = searchParams.get("sort") === "top" ? "top" : "new";
   const sentinel = useRef(null);
 
+  const { user, isLoading } = useAuth();
   const feedQuery = useInfiniteQuery({
-    queryKey: ["feed", sort],
+    queryKey: ["feed", sort, user?._id ?? "guest"],
+    enabled: !isLoading,
     queryFn: ({ pageParam, signal }) =>
       getFeed({ sort, cursor: pageParam }, signal),
     initialPageParam: undefined,

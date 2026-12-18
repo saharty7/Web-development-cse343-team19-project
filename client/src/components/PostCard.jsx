@@ -19,6 +19,7 @@ function JoinButton({ communityName }) {
     mutationFn: () => joinCommunity(communityName),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["feed"] });
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
       queryClient.invalidateQueries({
         queryKey: ["community", communityName],
       });

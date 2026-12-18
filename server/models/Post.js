@@ -43,6 +43,8 @@ postSchema.index({ authorId: 1 });
 // Feed for logged-out users: all communities
 postSchema.index({ createdAt: -1, _id: -1 });
 postSchema.index({ score: -1, _id: -1 });
+// Direct media requests look up the owning active post.
+postSchema.index({ "media.fileId": 1, status: 1 });
 // Search: whole-word matching on title and body, title counts ten times more
 postSchema.index(
   { title: "text", body: "text" },

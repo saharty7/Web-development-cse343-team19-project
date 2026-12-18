@@ -33,6 +33,7 @@ export default function SaveButton({ post }) {
         queryClient.invalidateQueries({ queryKey, refetchType: "none" });
       }
       queryClient.invalidateQueries({ queryKey: ["profile-saved"] });
+      queryClient.invalidateQueries({ queryKey: ["profile-votes"] });
     },
   });
 

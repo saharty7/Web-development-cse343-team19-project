@@ -19,6 +19,8 @@ jest.mock("../services/vote.service", () => ({
 jest.mock("../services/savedPost.service", () => ({
   getSavedPostIds: jest.fn(),
 }));
+jest.mock("../services/media.service");
+const { uploadPostMediaFile, deletePostMediaFile } = require("../services/media.service");
 const Post = require("../models/Post");
 const Community = require("../models/Community");
 const Membership = require("../models/Membership");
@@ -107,6 +109,26 @@ describe("createPost", () => {
       })
     ).rejects.toMatchObject({ code: "COMMUNITY_NOT_FOUND", status: 404 });
     expect(Post.create).not.toHaveBeenCalled();
+  });
+
+  test("cleans up uploaded media when creating the post fails", async () => {
+    Community.findOne.mockResolvedValue({ _id: communityId, name: "webdev" });
+    const file = { mimetype: "image/png" };
+    const media = { fileId: postId, type: "image", url: "/api/media/" + postId };
+    uploadPostMediaFile.mockResolvedValue(media);
+    const createError = new Error("Post write failed");
+    Post.create.mockRejectedValue(createError);
+
+    await expect(postService.createPost({
+      user: { _id: authorId },
+      communityName: "webdev",
+      title: "Hello",
+      file,
+    })).rejects.toBe(createError);
+
+    expect(uploadPostMediaFile).toHaveBeenCalledWith(file);
+    expect(Post.create).toHaveBeenCalledWith(expect.objectContaining({ media }));
+    expect(deletePostMediaFile).toHaveBeenCalledWith(media.fileId);
   });
 
   test("creates the post for the logged-in user", async () => {
@@ -560,25 +582,14 @@ describe("getFeed", () => {
     expect(result.items[0].isMember).toBe(false);
   });
 
-  test("logged-in users also see posts from communities they have not joined", async () => {
-    Post.find.mockReturnValue(findChain([]));
-
-    await postService.getFeed({
-      user: { _id: authorId },
-      sort: "new",
-      limit: 20,
-    });
-
-    expect(Post.find.mock.calls[0][0]).not.toHaveProperty("communityId");
-  });
-
-  test("marks posts from joined communities with isMember true", async () => {
+  test("filters by all joined communities before pagination", async () => {
     Post.find.mockReturnValue(
       findChain([
         listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
       ])
     );
-    mockMemberships([{ communityId }]);
+    const otherCommunityId = "507f1f77bcf86cd799439056";
+    mockMemberships([{ communityId }, { communityId: otherCommunityId }]);
 
     const result = await postService.getFeed({
       user: { _id: authorId },
@@ -586,14 +597,15 @@ describe("getFeed", () => {
       limit: 20,
     });
 
-    expect(Membership.find).toHaveBeenCalledWith({
-      userId: authorId,
-      communityId: { $in: [communityId] },
+    expect(Membership.find).toHaveBeenCalledWith({ userId: authorId });
+    expect(Post.find).toHaveBeenCalledWith({
+      communityId: { $in: [communityId, otherCommunityId] },
+      status: "active",
     });
     expect(result.items[0].isMember).toBe(true);
   });
 
-  test("marks posts from other communities with isMember false", async () => {
+  test("shows all communities to a signed-in user with no memberships", async () => {
     Post.find.mockReturnValue(
       findChain([
         listedPost("507f1f77bcf86cd7994390a1", 1, "2026-12-16T01:00:00.000Z"),
@@ -606,6 +618,7 @@ describe("getFeed", () => {
       limit: 20,
     });
 
+    expect(Post.find).toHaveBeenCalledWith({ status: "active" });
     expect(result.items[0].isMember).toBe(false);
   });
 

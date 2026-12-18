@@ -20,6 +20,7 @@ jest.mock("../middleware/auth", () => {
 const app = require("../app");
 const Post = require("../models/Post");
 const Vote = require("../models/Vote");
+const SavedPost = require("../models/SavedPost");
 const Community = require("../models/Community");
 const {
   findMismatches,
@@ -256,6 +257,11 @@ describeMongo("voting against MongoDB", () => {
       await sendVote(me, second.id, { value: 1 });
       await sendVote(me, downvoted.id, { value: -1 });
       await sendVote(other, notMine.id, { value: 1 });
+      await SavedPost.create([
+        { userId: me, postId: second._id },
+        { userId: me, postId: downvoted._id },
+        { userId: other, postId: first._id },
+      ]);
 
       const up = await getVoted(me, "direction=up");
       const down = await getVoted(me, "direction=down");
@@ -264,12 +270,14 @@ describeMongo("voting against MongoDB", () => {
       expect(titles(up)).toEqual(["second", "first"]);
       expect(up.body.items[0]).toMatchObject({
         userVote: 1,
+        isSaved: true,
         score: 1,
         community: { name: community.name },
       });
       expect(up.body.nextCursor).toBeNull();
       expect(titles(down)).toEqual(["downvoted"]);
-      expect(down.body.items[0].userVote).toBe(-1);
+      expect(up.body.items[1].isSaved).toBe(false);
+      expect(down.body.items[0]).toMatchObject({ userVote: -1, isSaved: true });
     });
 
     test("a removed or switched vote moves out of the old list", async () => {

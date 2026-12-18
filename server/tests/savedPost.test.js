@@ -215,6 +215,28 @@ describe("listSavedPosts", () => {
     );
   });
 
+  test("keeps a continuation cursor when all posts on the page are hidden", async () => {
+    const removed = savedEntry("507f1f77bcf86cd7994390c1", otherPostId, "2026-12-16T02:00:00.000Z");
+    const visible = savedEntry("507f1f77bcf86cd7994390c2", postId, "2026-12-16T01:00:00.000Z");
+    mockSavedList([removed, visible]);
+    mockPosts([]);
+
+    const firstPage = await listSavedPosts(userId, { limit: 1 });
+    expect(firstPage).toEqual({ items: [], nextCursor: expect.any(String) });
+
+    mockSavedList([visible]);
+    mockPosts([activePost()]);
+    const nextPage = await listSavedPosts(userId, {
+      limit: 1,
+      cursor: firstPage.nextCursor,
+    });
+    expect(SavedPost.find.mock.lastCall[0].$or[0]).toEqual({
+      createdAt: { $lt: removed.createdAt },
+    });
+    expect(nextPage.items).toMatchObject([{ _id: postId, isSaved: true }]);
+    expect(nextPage.nextCursor).toBeNull();
+  });
+
   test("rejects an invalid cursor", async () => {
     await expect(
       listSavedPosts(userId, { limit: 20, cursor: "not-a-cursor" })

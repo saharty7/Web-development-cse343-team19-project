@@ -4,6 +4,7 @@ const ChatMessage = require("../models/ChatMessage");
 const ChatAttachment = require("../models/ChatAttachment");
 const ChatRead = require("../models/ChatRead");
 const User = require("../models/User");
+const { ensureChat, excludedPeers } = require("./safety.service");
 const AppError = require("../errors/AppError");
 
 const EDIT_WINDOW_MS = 15 * 60 * 1000;
@@ -31,6 +32,7 @@ async function requireParticipant(conversationId, userId) {
     participants: userId,
   });
   if (!conversation) fail("NOT_FOUND", "Conversation not found.", 404);
+  await ensureChat(userId, conversation.participants.find(id => String(id) !== String(userId)));
   return conversation;
 }
 
@@ -43,6 +45,7 @@ async function startConversation(userId, username) {
   if (!other) fail("USER_NOT_FOUND", "User not found.", 404);
   if (other._id.equals(userId)) fail("VALIDATION_ERROR", "You cannot message yourself.", 400);
 
+  await ensureChat(userId, other._id);
   const participants = [userId, other._id].sort((a, b) => a.toString().localeCompare(b.toString()));
   const key = participantKey(...participants);
   let conversation = await Conversation.findOne({ participantKey: key });
@@ -71,7 +74,8 @@ async function startConversation(userId, username) {
 }
 
 async function listConversations(userId) {
-  const conversations = await Conversation.find({ participants: userId })
+  const hidden = await excludedPeers(userId);
+  const conversations = await Conversation.find({ participants: { $all: [userId], $nin: hidden } })
     .sort({ lastMessageAt: -1, _id: -1 })
     .populate("participants", publicUserFields)
     .lean();
@@ -325,6 +329,9 @@ async function editMessage({ messageId, userId, body }) {
   validId(messageId, "message ID");
   const text = String(body || "").trim();
   if (!text || text.length > 2000) fail("VALIDATION_ERROR", "Enter a message of 1–2,000 characters.", 400);
+  const original = await ChatMessage.findOne({ _id: messageId, senderId: userId }).select("conversationId").lean();
+  if (!original) fail("NOT_FOUND", "Message not found.", 404);
+  await requireParticipant(original.conversationId, userId);
   const updated = await ChatMessage.findOneAndUpdate(
     { _id: messageId, senderId: userId, deletedAt: null, createdAt: { $gte: new Date(Date.now() - EDIT_WINDOW_MS) } },
     { $set: { body: text, editedAt: new Date() } },

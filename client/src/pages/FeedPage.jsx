@@ -1,3 +1,4 @@
+import Skeleton from "../components/Skeleton";
 import { useEffect, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -77,13 +78,7 @@ export default function FeedPage() {
         </Link>
       </div>
 
-      {feedQuery.isPending && (
-        <div className="space-y-3">
-          <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-          <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-          <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-        </div>
-      )}
+      {feedQuery.isPending && <Skeleton label="Loading posts" />}
 
       {feedQuery.isError && !posts.length && (
         <div className="panel p-5 text-center" role="alert">

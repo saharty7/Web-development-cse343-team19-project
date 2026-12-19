@@ -1,3 +1,5 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { EditConnections } from "../components/ProfileRewards";
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Avatar from "../components/Avatar";
@@ -15,6 +17,7 @@ function validAvatar(value) {
 }
 
 export default function EditProfilePage() {
+  const client = useQueryClient();
   const { user, saveProfile } = useAuth();
   const [bio, setBio] = useState(user.bio);
   const [avatarUrl, setAvatarUrl] = useState(user.avatarUrl);
@@ -50,7 +53,16 @@ export default function EditProfilePage() {
     setInvalidField("");
     setError("");
     try {
-      await saveProfile({ bio: bio.trim(), avatarUrl: avatar });
+      const form = new FormData(event.currentTarget);
+      form.delete("bio");
+      form.delete("avatarUrl");
+      const connections = Object.fromEntries(form);
+      const fields = { bio: bio.trim(), avatarUrl: avatar };
+      if (Object.keys(connections).length) fields.connections = connections;
+      await saveProfile(fields);
+      if (fields.connections) {
+        client.invalidateQueries({ queryKey: ["rewards", user.username] });
+      }
       navigate(destination, {
         replace: true,
         state: { notice: "Profile updated." },
@@ -137,6 +149,7 @@ export default function EditProfilePage() {
             Leave blank to use your username initial.
           </p>
         </div>
+        <EditConnections key={user._id} username={user.username} pending={pending} />
         {error && (
           <p id="profile-error" role="alert" className="notice-error">
             {error}

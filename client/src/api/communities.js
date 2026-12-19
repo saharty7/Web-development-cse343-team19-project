@@ -42,6 +42,10 @@ export async function leaveCommunity(name) {
   return response.data;
 }
 
+export function markCommunityViewed(name, through) {
+  return api.put(`${communityPath(name)}/viewed`, { through });
+}
+
 export async function getCommunityPosts(
   name,
   { sort = "new", cursor } = {},
@@ -55,6 +59,7 @@ export async function getCommunityPosts(
     const data = response.data || {};
     return {
       available: true,
+      readThrough: data.readThrough,
       items: data.items ?? data.posts ?? [],
       nextCursor: data.nextCursor ?? null,
     };

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { Counter, VoteEffect } from "./VisualControls";
+import { forwardRef, useImperativeHandle, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { castVote } from "../api/votes";
@@ -22,7 +23,7 @@ function Arrow({ direction, active }) {
   );
 }
 
-export default function VoteButtons({ post, className = "" }) {
+export default forwardRef(function VoteButtons({ post, className = "" }, ref) {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -33,6 +34,7 @@ export default function VoteButtons({ post, className = "" }) {
   const serverScore = post.score ?? 0;
   const serverVote = post.userVote ?? 0;
   const [seen, setSeen] = useState({ serverScore, serverVote });
+  const [pulse, setPulse] = useState(0);
   const [score, setScore] = useState(serverScore);
   const [userVote, setUserVote] = useState(serverVote);
   const [isSaving, setIsSaving] = useState(false);
@@ -43,6 +45,12 @@ export default function VoteButtons({ post, className = "" }) {
     setScore(serverScore);
     setUserVote(serverVote);
   }
+
+  useImperativeHandle(ref, () => ({
+    upvote() {
+      if (userVote !== 1 && !isSaving) vote(1);
+    },
+  }));
 
   async function vote(direction) {
     if (!isAuthenticated) {
@@ -55,6 +63,7 @@ export default function VoteButtons({ post, className = "" }) {
     const next = userVote === direction ? 0 : direction;
     const previous = { score, userVote };
 
+    if (next === 1) setPulse((n) => n + 1);
     setScore(score - userVote + next);
     setUserVote(next);
     setIsSaving(true);
@@ -107,7 +116,7 @@ export default function VoteButtons({ post, className = "" }) {
           userVote === 1 ? "text-brand" : "text-muted hover:text-brand"
         }`}
       >
-        <Arrow direction="up" active={userVote === 1} />
+        <VoteEffect pulse={pulse}><Arrow direction="up" active={userVote === 1} /></VoteEffect>
       </button>
       <p
         className={`text-sm font-bold ${
@@ -120,7 +129,7 @@ export default function VoteButtons({ post, className = "" }) {
         title="Score"
         aria-live="polite"
       >
-        {score}
+        <Counter value={score} />
       </p>
       <button
         type="button"
@@ -142,4 +151,4 @@ export default function VoteButtons({ post, className = "" }) {
       )}
     </div>
   );
-}
+});

@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { Counter, ReadingProgress } from "../components/VisualControls";
+import ProfileLink from "../components/ProfileLink";
+import { useConfirm } from "../hooks/useConfirm";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { deletePost, getPost, updatePost } from "../api/posts";
@@ -29,6 +32,9 @@ function PostSkeleton() {
 }
 
 export default function PostPage() {
+  const ask = useConfirm();
+  const article = useRef(null);
+  const votes = useRef(null);
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -129,19 +135,22 @@ export default function PostPage() {
     const message = post.isAuthor
       ? "Delete this post?"
       : "Remove this post as community moderator?";
-    if (window.confirm(message)) {
+    ask(message, post.isAuthor ? "Delete" : "Remove", () => {
       setActionError("");
       deleteMutation.mutate({
         name: post.community.name,
         byAuthor: post.isAuthor,
       });
-    }
+    });
   }
 
   return (
     <>
-      <article className="panel flex gap-3 p-4 sm:p-5">
-        <VoteButtons post={post} />
+      {!isEditing && <ReadingProgress article={article} />}
+      <article ref={article} onDoubleClick={event => {
+        if (!isEditing && !event.target.closest("button,a,input,textarea,summary,[role=button]")) votes.current?.upvote();
+      }} className="post-card panel flex gap-3 p-4 sm:p-5">
+        <VoteButtons ref={votes} post={post} />
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted">
@@ -154,12 +163,11 @@ export default function PostPage() {
             <span aria-hidden="true">·</span>
             <span>Posted by</span>
             {post.author ? (
-              <Link
-                to={`/user/${encodeURIComponent(authorName)}`}
+              <ProfileLink username={authorName}
                 className="hover:underline"
               >
                 u/{authorName}
-              </Link>
+              </ProfileLink>
             ) : (
               <span>{authorName}</span>
             )}
@@ -248,7 +256,7 @@ export default function PostPage() {
 
           <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-semibold text-muted">
             <span className="rounded-full bg-cream px-3 py-1">
-              {post.commentCount ?? 0} comments
+              <Counter value={post.commentCount ?? 0} /> comments
             </span>
             <ShareButton postId={post._id} />
             <SaveButton post={post} />

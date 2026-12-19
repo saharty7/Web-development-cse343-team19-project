@@ -204,7 +204,7 @@ function AudioWaveform({ stream, onLevel }) {
       onLevel(Math.sqrt(energy / samples.length) > 0.015);
       const count = 48;
       const slot = bounds.width / count;
-      drawing.fillStyle = "currentColor";
+      drawing.fillStyle = getComputedStyle(canvas).color;
       for (let index = 0; index < count; index += 1) {
         const sampleIndex = Math.floor(index * samples.length / count);
         const amplitude = Math.abs(samples[sampleIndex] - 128) / 128;
@@ -222,7 +222,7 @@ function AudioWaveform({ stream, onLevel }) {
       context.close().catch(() => {});
     };
   }, [stream, onLevel]);
-  return <canvas ref={canvasRef} aria-label="Live microphone waveform" className="text-brand h-10 min-w-0 flex-1" />;
+  return <canvas ref={canvasRef} aria-label="Live microphone waveform" className="h-10 min-w-0 flex-1 text-[rgb(var(--accent)/0.85)]" />;
 }
 
 function errorText(error, fallback) {
@@ -1164,7 +1164,7 @@ export default function ChatPage() {
                 <div className="flex items-center justify-between gap-3 text-xs text-muted"><span>{uploadLabel} · {uploadProgress < 100 ? `${uploadProgress}%` : "Finishing…"}</span><span>{formatBytes(uploadSize)} / 12 MB max</span></div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-sand"><div className="h-full rounded-full bg-brand transition-[width] duration-200" style={{ width: `${uploadProgress}%` }} /></div>
               </div>}
-              {recording && <div className="mx-3 flex items-center gap-3 rounded-xl border border-[rgb(var(--accent)/0.25)] bg-[rgb(var(--accent)/0.08)] px-3 py-2" role="status"><span className="animate-pulse text-xs font-bold text-red-700">REC</span><AudioWaveform stream={recordingStream} onLevel={updateAudioLevel} /><span className="w-10 text-right font-mono text-xs">{String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:{String(recordingSeconds % 60).padStart(2, "0")}</span><span className="hidden text-[10px] text-muted sm:inline">{hasAudioInput ? "Sound detected" : "Waiting for sound"}</span></div>}
+              {recording && <div className="mx-3 flex items-center gap-3 rounded-xl border border-[rgb(var(--accent)/0.25)] bg-[rgb(var(--accent)/0.08)] px-3 py-2 backdrop-blur-sm dark:border-[rgb(var(--accent)/0.16)] dark:bg-[rgb(var(--accent)/0.04)]" role="status"><span className="animate-pulse text-xs font-bold text-red-700">REC</span><AudioWaveform stream={recordingStream} onLevel={updateAudioLevel} /><span className="w-10 text-right font-mono text-xs">{String(Math.floor(recordingSeconds / 60)).padStart(2, "0")}:{String(recordingSeconds % 60).padStart(2, "0")}</span><span className="hidden text-[10px] text-muted sm:inline">{hasAudioInput ? "Sound detected" : "Waiting for sound"}</span></div>}
               {voiceDraft && <div className="mx-3 mb-2 rounded-xl border border-sand bg-white p-3">
                 <div className="mb-2 flex items-center justify-between text-xs text-muted"><span className="font-semibold text-ink">Voice note preview</span><span>{formatBytes(voiceDraft.size)} / 12 MB max</span></div>
                 <audio controls preload="metadata" src={voicePreviewUrl} className="w-full" onPlay={() => setRecordingError("")} onError={() => setRecordingError("This recording could not be previewed. Re-record it before sending.")} />

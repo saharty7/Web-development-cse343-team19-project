@@ -2,13 +2,33 @@ import api from "./axios";
 
 const communityPath = (name) => `/communities/${encodeURIComponent(name)}`;
 
-export async function createCommunity({ name, description }) {
-  const response = await api.post("/communities", { name, description });
+export async function listCommunities(signal) {
+  const response = await api.get("/communities", { signal });
+  return response.data.communities;
+}
+
+export async function createCommunity({
+  name,
+  description,
+  iconUrl,
+  bannerUrl,
+}) {
+  const response = await api.post("/communities", {
+    name,
+    description,
+    iconUrl,
+    bannerUrl,
+  });
   return response.data.community;
 }
 
 export async function getCommunity(name, signal) {
   const response = await api.get(communityPath(name), { signal });
+  return response.data.community;
+}
+
+export async function updateCommunity(name, fields) {
+  const response = await api.patch(communityPath(name), fields);
   return response.data.community;
 }
 
@@ -20,6 +40,10 @@ export async function joinCommunity(name) {
 export async function leaveCommunity(name) {
   const response = await api.delete(`${communityPath(name)}/join`);
   return response.data;
+}
+
+export function markCommunityViewed(name, through) {
+  return api.put(`${communityPath(name)}/viewed`, { through });
 }
 
 export async function getCommunityPosts(
@@ -35,6 +59,7 @@ export async function getCommunityPosts(
     const data = response.data || {};
     return {
       available: true,
+      readThrough: data.readThrough,
       items: data.items ?? data.posts ?? [],
       nextCursor: data.nextCursor ?? null,
     };
@@ -51,5 +76,23 @@ export async function getCommunityPosts(
 
 export async function removePostAsModerator(postId) {
   const response = await api.delete(`/posts/${encodeURIComponent(postId)}`);
+  return response.data;
+}
+
+export async function getCommentReports(name) {
+  const response = await api.get(
+    `${communityPath(name)}/comment-reports`
+  );
+  return response.data.reports;
+}
+
+export async function dismissCommentReport({
+  name,
+  commentId,
+  reportId,
+}) {
+  const response = await api.delete(
+    `${communityPath(name)}/comment-reports/${commentId}/${reportId}`
+  );
   return response.data;
 }

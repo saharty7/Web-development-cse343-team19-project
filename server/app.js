@@ -7,6 +7,12 @@ const authRoutes = require("./routes/auth.routes");
 const userRoutes = require("./routes/user.routes");
 const communityRoutes = require("./routes/community.routes");
 const postRoutes = require("./routes/post.routes");
+const voteRoutes = require("./routes/vote.routes");
+const searchRoutes = require("./routes/search.routes");
+const commentRoutes = require("./routes/commentRoutes");
+const postSummaryRoutes = require("./routes/postSummary.routes");
+const docsRoutes = require("./routes/docs.routes");
+const chatRoutes = require("./routes/chat.routes");
 const app = express();
 
 app.use(helmet());
@@ -44,6 +50,12 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/communities", communityRoutes);
 app.use("/api", postRoutes);
+app.use("/api/posts", voteRoutes);
+app.use("/api/search", searchRoutes);
+app.use("/api", commentRoutes);
+app.use("/api/posts", postSummaryRoutes);
+app.use("/api", docsRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

@@ -11,6 +11,7 @@ const membershipSchema = new mongoose.Schema({
     ref: "Community",
     required: true,
   },
+  lastViewedAt: Date,
   joinedAt: {
     type: Date,
     default: Date.now,

@@ -16,6 +16,16 @@ const communitySchema = new mongoose.Schema(
       trim: true,
       maxlength: 500,
     },
+    iconUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+    bannerUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
     creatorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

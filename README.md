@@ -80,7 +80,7 @@ See the [setup and integration notes](docs/auth-profile.md) and the
 | Member 1 | Authentication, profiles, GitHub management and backend deployment |
 | Member 2 | Communities, memberships, moderation and frontend deployment |
 | Member 3 | Comments and nested replies |
-| Member 4 | Posts and feed |
+| Member 4 | Posts, feed, and the Post model |
 | Member 5 | Voting and search |
 | Member 6 | AI summarization, sorting, pagination and shared UI |
 

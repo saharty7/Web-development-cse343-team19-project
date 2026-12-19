@@ -1,3 +1,4 @@
+const { settings } = require("../services/rewards.service");
 const { z } = require("zod");
 const { username } = require("./auth.validator");
 
@@ -27,10 +28,13 @@ const updateProfile = z
       .max(500, "Biography must have at most 500 characters.")
       .optional(),
     avatarUrl: avatarUrl.optional(),
+    connections: settings.omit({ banner: true }).optional(),
+    accent: z.enum(["orange", "blue", "violet", "teal", "rose"]).optional(),
+    appearance: z.enum(["system", "light", "dark"]).optional(),
   })
   .refine(
     (value) => Object.keys(value).length > 0,
-    "Supply a biography or avatar URL."
+    "Supply a biography, avatar URL, connections or appearance preference."
   );
 
 const activityQuery = z.strictObject({
@@ -48,4 +52,8 @@ const activityQuery = z.strictObject({
     .optional(),
 });
 
-module.exports = { profile, updateProfile, activityQuery };
+const votedPostsQuery = activityQuery.extend({
+  direction: z.enum(["up", "down"]),
+});
+
+module.exports = { profile, updateProfile, activityQuery, votedPostsQuery };

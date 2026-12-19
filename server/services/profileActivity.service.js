@@ -32,9 +32,9 @@ function encodeCursor({ createdAt, _id }) {
   return Buffer.from(`${createdAt.toISOString()}|${_id}`).toString("base64url");
 }
 
-async function listActivity(username, type, { limit, cursor }) {
+async function listActivity(username, type, { limit, cursor }, viewerId) {
   const after = cursor ? decodeCursor(cursor) : {};
-  const user = await findPublicUser(username);
+  const user = await findPublicUser(username, viewerId);
 
   const db = User.db.db;
   // Reading a collection that has not been created returns an empty result.

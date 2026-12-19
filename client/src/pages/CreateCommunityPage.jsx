@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import { createCommunity } from "../api/communities";
+import CommunityIcon from "../components/CommunityIcon";
 
 const NAME_PATTERN = /^[a-zA-Z0-9_]+$/;
 
@@ -25,23 +26,53 @@ function validateDescription(value) {
   return "";
 }
 
+function validateOptionalUrl(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.length > 500) {
+    return "Image URL must be at most 500 characters.";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "Image URL must start with http:// or https://.";
+    }
+    return "";
+  } catch {
+    return "Please enter a valid URL starting with https:// or http://.";
+  }
+}
+
 export default function CreateCommunityPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [touched, setTouched] = useState({ name: false, description: false });
+  const [iconUrl, setIconUrl] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("");
+  const [failedBannerUrl, setFailedBannerUrl] = useState("");
+  const [touched, setTouched] = useState({
+    name: false,
+    description: false,
+    iconUrl: false,
+    bannerUrl: false,
+  });
 
   const nameError = touched.name ? validateName(name) : "";
   const descriptionError = touched.description
     ? validateDescription(description)
+    : "";
+  const iconUrlError = touched.iconUrl ? validateOptionalUrl(iconUrl) : "";
+  const bannerUrlError = touched.bannerUrl
+    ? validateOptionalUrl(bannerUrl)
     : "";
 
   const mutation = useMutation({
     mutationFn: createCommunity,
     onSuccess: (community) => {
       queryClient.setQueryData(["community", community.name], community);
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
       navigate(`/r/${encodeURIComponent(community.name)}`, {
         state: {
           notice: `r/${community.name} created! You are its moderator and first member.`,
@@ -56,21 +87,36 @@ export default function CreateCommunityPage() {
 
   function handleSubmit(event) {
     event.preventDefault();
-    setTouched({ name: true, description: true });
+    setTouched({
+      name: true,
+      description: true,
+      iconUrl: true,
+      bannerUrl: true,
+    });
 
-    const nextNameError = validateName(name);
-    const nextDescriptionError = validateDescription(description);
-    if (nextNameError || nextDescriptionError) return;
+    if (
+      validateName(name) ||
+      validateDescription(description) ||
+      validateOptionalUrl(iconUrl) ||
+      validateOptionalUrl(bannerUrl)
+    ) {
+      return;
+    }
 
     mutation.mutate({
       name: name.trim(),
       description: description.trim(),
+      iconUrl: iconUrl.trim(),
+      bannerUrl: bannerUrl.trim(),
     });
   }
 
   const previewName = name.trim() || "communityname";
   const previewDescription =
     description.trim() || "Your community description will appear here.";
+  const trimmedBanner = bannerUrl.trim();
+  const showBannerImage =
+    Boolean(trimmedBanner) && failedBannerUrl !== trimmedBanner;
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
@@ -80,8 +126,8 @@ export default function CreateCommunityPage() {
             Tell us about your community
           </h1>
           <p className="mt-1.5 text-sm text-muted">
-            A name and description help people understand what your community is
-            all about.
+            A name, description, and style help people understand what your
+            community is all about.
           </p>
         </header>
 
@@ -165,6 +211,56 @@ export default function CreateCommunityPage() {
             )}
           </div>
 
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="community-icon-url" className="field-label">
+                Icon picture URL{" "}
+                <span className="text-xs text-muted">(optional)</span>
+              </label>
+              <input
+                id="community-icon-url"
+                type="url"
+                value={iconUrl}
+                placeholder="https://example.com/icon.png"
+                aria-invalid={Boolean(iconUrlError)}
+                className="field"
+                onChange={(e) => setIconUrl(e.target.value)}
+                onBlur={() =>
+                  setTouched((prev) => ({ ...prev, iconUrl: true }))
+                }
+              />
+              {iconUrlError && (
+                <p role="alert" className="field-error">
+                  {iconUrlError}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="community-banner-url" className="field-label">
+                Cover banner URL{" "}
+                <span className="text-xs text-muted">(optional)</span>
+              </label>
+              <input
+                id="community-banner-url"
+                type="url"
+                value={bannerUrl}
+                placeholder="https://example.com/banner.jpg"
+                aria-invalid={Boolean(bannerUrlError)}
+                className="field"
+                onChange={(e) => setBannerUrl(e.target.value)}
+                onBlur={() =>
+                  setTouched((prev) => ({ ...prev, bannerUrl: true }))
+                }
+              />
+              {bannerUrlError && (
+                <p role="alert" className="field-error">
+                  {bannerUrlError}
+                </p>
+              )}
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center justify-end gap-3 border-t border-sand pt-4">
             <Link to="/" className="button-secondary">
               Cancel
@@ -186,18 +282,29 @@ export default function CreateCommunityPage() {
       >
         <div
           aria-hidden="true"
-          className="h-12"
-          style={{
-            background:
-              "radial-gradient(ellipse at 76% 0%, #ea8b70, transparent 60%), linear-gradient(120deg, #fbdfd3, #f5b7a3)",
-          }}
-        />
+          className="h-16 overflow-hidden"
+          style={
+            showBannerImage
+              ? undefined
+              : {
+                  background:
+                    "radial-gradient(ellipse at 76% 0%, #ea8b70, transparent 60%), linear-gradient(120deg, #fbdfd3, #f5b7a3)",
+                }
+          }
+        >
+          {showBannerImage && (
+            <img
+              src={trimmedBanner}
+              alt=""
+              onError={() => setFailedBannerUrl(trimmedBanner)}
+              className="h-full w-full object-cover"
+            />
+          )}
+        </div>
         <div className="px-4 pb-5">
-          <div className="-mt-6 flex items-end gap-3">
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full border-4 border-white bg-brand text-lg font-bold text-white">
-              r/
-            </div>
-            <div className="min-w-0 pt-5">
+          <div className="relative -mt-6 flex items-end gap-3">
+            <CommunityIcon name={previewName} iconUrl={iconUrl} size="lg" />
+            <div className="min-w-0 pt-6">
               <p className="truncate font-bold text-ink">r/{previewName}</p>
               <p className="text-xs text-muted">1 member · 1 online</p>
             </div>

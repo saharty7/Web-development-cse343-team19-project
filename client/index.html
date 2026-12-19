@@ -2,6 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Set the palette before the first paint, including on a hard refresh.
+      let preference = "system";
+      try {
+        const signedIn = sessionStorage.getItem("threadline.session");
+        if (signedIn) document.documentElement.dataset.accent = sessionStorage.getItem("threadline:session-accent") || "orange";
+        preference = signedIn
+          ? sessionStorage.getItem("threadline:session-theme")
+          : localStorage.getItem("threadline:guest-theme");
+      } catch { /* Use the device preference when storage is blocked. */ }
+      const root = document.documentElement;
+      root.dataset.theme = ["light", "dark"].includes(preference) ? preference : "system";
+      root.classList.toggle("dark", root.dataset.theme === "dark" ||
+        (root.dataset.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Threadline</title>
   </head>

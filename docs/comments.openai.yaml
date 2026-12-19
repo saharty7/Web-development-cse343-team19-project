@@ -1,0 +1,253 @@
+openapi: 3.0.3
+info:
+  title: Reddit Clone - Comments API
+  version: 1.0.0
+  description: OpenAPI paths and schemas for Member 3 (Comments, Nested Replies, Voting, and Reporting)
+servers:
+  - url: http://localhost:5000/api
+paths:
+  /posts/{postId}/comments:
+    get:
+      tags:
+        - Comments
+      summary: List all comments for a post
+      description: Returns a flat list of comments sorted chronologically; private reports are excluded.
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Comments list
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  comments:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Comment"
+        "400":
+          description: Invalid post ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Comments
+      summary: Create a comment or nested reply on an active post
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - body
+              properties:
+                body:
+                  type: string
+                  maxLength: 10000
+                parentId:
+                  type: string
+                  nullable: true
+      responses:
+        "201":
+          description: Comment created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  comment:
+                    $ref: "#/components/schemas/Comment"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Active post or parent comment not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /comments/{id}:
+    patch:
+      tags:
+        - Comments
+      summary: Edit own comment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - body
+              properties:
+                body:
+                  type: string
+                  maxLength: 10000
+      responses:
+        "200":
+          description: Comment updated
+        "403":
+          description: Forbidden
+        "404":
+          description: Comment not found
+    delete:
+      tags:
+        - Comments
+      summary: Delete own comment or remove as community moderator
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Comment deleted or removed
+        "403":
+          description: Forbidden
+        "404":
+          description: Comment not found
+
+  /comments/{id}/vote:
+    post:
+      tags:
+        - Comments
+      summary: Atomically upvote, downvote, or remove vote on a comment
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - value
+              properties:
+                value:
+                  type: integer
+                  enum: [1, -1, 0]
+      responses:
+        "200":
+          description: Updated vote score
+        "404":
+          description: Comment not found
+
+  /comments/{id}/report:
+    post:
+      tags:
+        - Comments
+      summary: Report a comment (one report per user)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - reason
+              properties:
+                reason:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+      responses:
+        "201":
+          description: Comment reported
+        "409":
+          description: Already reported by this user
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Comment:
+      type: object
+      properties:
+        _id:
+          type: string
+        postId:
+          type: string
+        authorId:
+          type: string
+        parentId:
+          type: string
+          nullable: true
+        body:
+          type: string
+        status:
+          type: string
+          enum: [active, removed, deleted]
+        isEdited:
+          type: boolean
+        voteScore:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string

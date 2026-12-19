@@ -104,11 +104,27 @@ describe("Community API routes", () => {
     expect(communityService.createCommunity).not.toHaveBeenCalled();
   });
 
+  test("POST /api/communities returns 400 on unsafe iconUrl", async () => {
+    const res = await request(app)
+      .post("/api/communities")
+      .set("x-test-user-id", userId)
+      .send({
+        name: "webdev",
+        iconUrl: "javascript:alert(1)",
+      });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(communityService.createCommunity).not.toHaveBeenCalled();
+  });
+
   test("POST /api/communities creates a community and returns 201", async () => {
     const mockCommunity = {
       _id: "507f1f77bcf86cd799439099",
       name: "webdev",
       description: "All about web dev",
+      iconUrl: "https://example.com/icon.png",
+      bannerUrl: "",
       creatorId: userId,
       memberCount: 1,
       isMember: true,
@@ -119,7 +135,11 @@ describe("Community API routes", () => {
     const res = await request(app)
       .post("/api/communities")
       .set("x-test-user-id", userId)
-      .send({ name: " webdev ", description: "All about web dev" });
+      .send({
+        name: " webdev ",
+        description: "All about web dev",
+        iconUrl: "https://example.com/icon.png",
+      });
 
     expect(res.statusCode).toBe(201);
     expect(res.body.community).toEqual(mockCommunity);
@@ -127,6 +147,8 @@ describe("Community API routes", () => {
       userId,
       name: "webdev",
       description: "All about web dev",
+      iconUrl: "https://example.com/icon.png",
+      bannerUrl: "",
     });
   });
 
@@ -166,6 +188,59 @@ describe("Community API routes", () => {
     });
   });
 
+  test("PATCH /api/communities/:name returns 400 when body is empty", async () => {
+    const res = await request(app)
+      .patch("/api/communities/webdev")
+      .set("x-test-user-id", userId)
+      .send({});
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
+    expect(communityService.updateCommunity).not.toHaveBeenCalled();
+  });
+
+  test("PATCH /api/communities/:name updates community appearance and returns 200", async () => {
+    const updated = {
+      _id: "507f1f77bcf86cd799439099",
+      name: "webdev",
+      description: "Updated bio",
+      iconUrl: "https://example.com/icon.png",
+      bannerUrl: "https://example.com/banner.png",
+      isMember: true,
+      isModerator: true,
+    };
+    communityService.updateCommunity.mockResolvedValue(updated);
+
+    const res = await request(app)
+      .patch("/api/communities/webdev")
+      .set("x-test-user-id", userId)
+      .send({
+        description: "Updated bio",
+        iconUrl: "https://example.com/icon.png",
+        bannerUrl: "https://example.com/banner.png",
+      });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.community).toEqual(updated);
+  });
+
+  test("PATCH /api/communities/:name returns 403 for non-moderator", async () => {
+    const forbiddenErr = new Error(
+      "Only the community moderator can update this community"
+    );
+    forbiddenErr.status = 403;
+    forbiddenErr.code = "FORBIDDEN";
+    communityService.updateCommunity.mockRejectedValue(forbiddenErr);
+
+    const res = await request(app)
+      .patch("/api/communities/webdev")
+      .set("x-test-user-id", userId)
+      .send({ description: "Attempted edit" });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error.code).toBe("FORBIDDEN");
+  });
+
   test("POST /api/communities/:name/join joins community and returns 200", async () => {
     communityService.joinCommunity.mockResolvedValue({
       communityId: "507f1f77bcf86cd799439099",
@@ -198,5 +273,29 @@ describe("Community API routes", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body.memberCount).toBe(1);
     expect(res.body.isMember).toBe(false);
+  });
+
+  test("GET /api/communities returns communities list", async () => {
+    const mockCommunities = [
+      {
+        _id: "507f1f77bcf86cd799439099",
+        name: "webdev",
+        description: "All about web dev",
+        memberCount: 5,
+        isMember: true,
+        isModerator: false,
+      },
+    ];
+    communityService.listCommunities.mockResolvedValue(mockCommunities);
+
+    const res = await request(app)
+      .get("/api/communities")
+      .set("x-test-user-id", userId);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.communities).toEqual(mockCommunities);
+    expect(communityService.listCommunities).toHaveBeenCalledWith({
+      currentUserId: userId,
+    });
   });
 });

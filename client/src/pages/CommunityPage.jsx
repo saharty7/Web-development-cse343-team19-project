@@ -1,4 +1,8 @@
-import { useState } from "react";
+import { Counter } from "../components/VisualControls";
+import ProfileLink from "../components/ProfileLink";
+import { useConfirm } from "../hooks/useConfirm";
+import Skeleton from "../components/Skeleton";
+import { useEffect, useState } from "react";
 import {
   useInfiniteQuery,
   useMutation,
@@ -15,13 +19,36 @@ import {
 import {
   getCommunity,
   getCommunityPosts,
+  markCommunityViewed,
   joinCommunity,
   leaveCommunity,
   removePostAsModerator,
+  updateCommunity,
 } from "../api/communities";
+import CommunityIcon from "../components/CommunityIcon";
+import PostMedia from "../components/PostMedia";
+import VoteButtons from "../components/VoteButtons";
+import CommentReportsPanel from "../components/comments/CommentReportsPanel";
 import { useAuth } from "../hooks/useAuth";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+
+function validateOptionalUrl(value) {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  if (trimmed.length > 500) {
+    return "Image URL must be at most 500 characters.";
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "Image URL must start with http:// or https://.";
+    }
+    return "";
+  } catch {
+    return "Please enter a valid URL starting with https:// or http://.";
+  }
+}
 
 function CommunitySkeleton() {
   return (
@@ -51,72 +78,83 @@ function PostCard({ post, isModerator, modMode, onRemove, isRemoving }) {
   const isRemoved = post.status === "removed" || post.status === "deleted";
 
   return (
-    <article className="panel p-4 transition-colors hover:border-muted/50 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Link
-            to={`/user/${encodeURIComponent(authorName)}`}
-            className="font-bold text-ink hover:underline"
-          >
-            u/{authorName}
-          </Link>
-          {post.createdAt && (
-            <>
-              <span aria-hidden="true">·</span>
-              <time dateTime={post.createdAt}>
-                {dateFormat.format(new Date(post.createdAt))}
-              </time>
-            </>
+    <article className="panel flex gap-3 p-4 transition-colors hover:border-muted/50 sm:p-5">
+      <VoteButtons post={post} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <ProfileLink username={authorName}
+              className="font-bold text-ink hover:underline"
+            >
+              u/{authorName}
+            </ProfileLink>
+            {post.createdAt && (
+              <>
+                <span aria-hidden="true">·</span>
+                <time dateTime={post.createdAt}>
+                  {dateFormat.format(new Date(post.createdAt))}
+                </time>
+              </>
+            )}
+          </div>
+          {isModerator && modMode && !isRemoved && (
+            <button
+              type="button"
+              disabled={isRemoving}
+              onClick={() => onRemove(post._id)}
+              className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
+            >
+              {isRemoving ? "Removing…" : "Remove (Mod)"}
+            </button>
           )}
         </div>
-        {isModerator && modMode && !isRemoved && (
-          <button
-            type="button"
-            disabled={isRemoving}
-            onClick={() => onRemove(post._id)}
-            className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60"
-          >
-            {isRemoving ? "Removing…" : "Remove (Mod)"}
-          </button>
-        )}
-      </div>
 
-      <Link to={`/posts/${post._id}`} className="mt-2 block">
-        <h2 className="break-words text-lg font-bold text-ink hover:text-brand">
-          {post.title}
-        </h2>
-        {post.body && (
-          <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/90">
-            {post.body}
-          </p>
-        )}
-      </Link>
-
-      <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
-        <span className="rounded-full bg-cream px-3 py-1 text-ink">
-          Score: {post.score ?? 0}
-        </span>
-        <Link
-          to={`/posts/${post._id}`}
-          className="rounded-full bg-cream px-3 py-1 hover:bg-sand/60"
-        >
-          {post.commentCount ?? 0} comments
+        <Link to={`/posts/${post._id}`} className="mt-2 block">
+          <h2 className="break-words text-lg font-bold text-ink hover:text-brand">
+            {post.title}
+          </h2>
+          {post.body && (
+            <p className="mt-1.5 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink/90">
+              {post.body}
+            </p>
+          )}
         </Link>
+
+        <PostMedia media={post.media} title={post.title} />
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-muted">
+          <Link
+            to={`/posts/${post._id}`}
+            className="rounded-full bg-cream px-3 py-1 hover:bg-sand/60"
+          >
+            <Counter value={post.commentCount ?? 0} /> comments
+          </Link>
+        </div>
       </div>
     </article>
   );
 }
 
 export default function CommunityPage() {
+  const ask = useConfirm();
   const { name } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+
   const [modMode, setModMode] = useState(true);
   const [hoverLeave, setHoverLeave] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [noticeMessage, setNoticeMessage] = useState("");
+  const [failedBannerUrl, setFailedBannerUrl] = useState("");
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editDescription, setEditDescription] = useState("");
+  const [editIconUrl, setEditIconUrl] = useState("");
+  const [editBannerUrl, setEditBannerUrl] = useState("");
+  const [editError, setEditError] = useState("");
 
   const requestedSort = searchParams.get("sort");
   const sort = requestedSort === "top" ? "top" : "new";
@@ -138,6 +176,28 @@ export default function CommunityPage() {
     enabled: Boolean(community),
     retry: false,
   });
+
+  const viewerId = user?._id;
+  const readThrough = postsQuery.isSuccess && postsQuery.isFetchedAfterMount
+    ? postsQuery.data.pages[0]?.readThrough : null;
+  const { mutate: clearAlert } = useMutation({
+    mutationFn: ({ communityName, through }) => markCommunityViewed(communityName, through),
+    onSuccess: (_, { userId }) => queryClient.invalidateQueries({
+      queryKey: ["communities-list", userId],
+    }),
+  });
+
+  useEffect(() => {
+    if (!viewerId || !community?.isMember || !readThrough) return;
+    function markVisible() {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", markVisible);
+      clearAlert({ communityName: name, userId: viewerId, through: readThrough });
+    }
+    if (document.hidden) document.addEventListener("visibilitychange", markVisible);
+    else markVisible();
+    return () => document.removeEventListener("visibilitychange", markVisible);
+  }, [viewerId, community?.isMember, readThrough, name, clearAlert]);
 
   const membershipMutation = useMutation({
     mutationFn: (currentlyMember) =>
@@ -170,6 +230,7 @@ export default function CommunityPage() {
           : old
       );
       queryClient.invalidateQueries({ queryKey: ["feed"] });
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
     },
     onError: (err, _vars, context) => {
       if (context?.previous) {
@@ -178,6 +239,22 @@ export default function CommunityPage() {
       setActionError(
         err.response?.data?.error?.message ||
           "Could not update community membership."
+      );
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: (fields) => updateCommunity(name, fields),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(["community", name], updated);
+      queryClient.invalidateQueries({ queryKey: ["communities-list"] });
+      setIsEditing(false);
+      setEditError("");
+      setNoticeMessage("Community details updated.");
+    },
+    onError: (err) => {
+      setEditError(
+        err.response?.data?.error?.message || "Could not update community."
       );
     },
   });
@@ -212,6 +289,39 @@ export default function CommunityPage() {
       },
       { preventScrollReset: true }
     );
+  }
+
+  function openEditForm() {
+    setEditDescription(community?.description || "");
+    setEditIconUrl(community?.iconUrl || "");
+    setEditBannerUrl(community?.bannerUrl || "");
+    setEditError("");
+    setNoticeMessage("");
+    setIsEditing(true);
+  }
+
+  function handleEditSubmit(event) {
+    event.preventDefault();
+    if (editDescription.trim().length > 500) {
+      setEditError("Description must be at most 500 characters.");
+      return;
+    }
+    const iconErr = validateOptionalUrl(editIconUrl);
+    if (iconErr) {
+      setEditError(iconErr);
+      return;
+    }
+    const bannerErr = validateOptionalUrl(editBannerUrl);
+    if (bannerErr) {
+      setEditError(bannerErr);
+      return;
+    }
+
+    updateMutation.mutate({
+      description: editDescription.trim(),
+      iconUrl: editIconUrl.trim(),
+      bannerUrl: editBannerUrl.trim(),
+    });
   }
 
   if (communityQuery.isPending) {
@@ -261,16 +371,35 @@ export default function CommunityPage() {
   const posts = postsQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const postsAvailable = postsQuery.data?.pages[0]?.available !== false;
   const memberLabel = community.memberCount === 1 ? "member" : "members";
+  const trimmedBanner = (community.bannerUrl || "").trim();
+  const showBannerImage =
+    Boolean(trimmedBanner) && failedBannerUrl !== trimmedBanner;
+  const bannerNotice = noticeMessage || state?.notice;
 
   return (
     <div className="profile-layout">
       <header className="profile-header">
-        <div className="profile-banner" aria-hidden="true" />
+        <div
+          className="profile-banner overflow-hidden"
+          aria-hidden="true"
+          style={showBannerImage ? { background: "none" } : undefined}
+        >
+          {showBannerImage && (
+            <img
+              src={trimmedBanner}
+              alt=""
+              onError={() => setFailedBannerUrl(trimmedBanner)}
+              className="h-full w-full object-cover"
+            />
+          )}
+        </div>
         <div className="relative -mt-8 flex flex-wrap items-end justify-between gap-3 px-3 sm:-mt-10 sm:px-5">
           <div className="flex items-end gap-3 sm:gap-4">
-            <div className="grid h-16 w-16 shrink-0 place-items-center rounded-full border-4 border-white bg-brand text-2xl font-bold text-white shadow-sm sm:h-20 sm:w-20 sm:text-3xl">
-              r/
-            </div>
+            <CommunityIcon
+              name={community.name}
+              iconUrl={community.iconUrl}
+              size="xl"
+            />
             <div className="min-w-0 pt-8 sm:pt-10">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="break-all text-2xl font-bold tracking-tight text-ink sm:text-[2rem]">
@@ -327,7 +456,7 @@ export default function CommunityPage() {
               <p className="text-base font-bold text-ink">
                 {community.memberCount}
               </p>
-              <p className="text-xs text-muted capitalize">{memberLabel}</p>
+              <p className="text-xs capitalize text-muted">{memberLabel}</p>
             </div>
             <div>
               <p className="text-base font-bold text-ink">
@@ -361,16 +490,106 @@ export default function CommunityPage() {
               </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-muted">
-              As the creator of r/{community.name}, you can remove posts and
-              comments in this community.
+              As the creator of r/{community.name}, you can edit its appearance
+              and remove posts and comments.
             </p>
-            <button
-              type="button"
-              onClick={() => setModMode((prev) => !prev)}
-              className="button-secondary mt-3 w-full text-xs"
-            >
-              {modMode ? "Mod Mode: ON (Hide buttons)" : "Mod Mode: OFF"}
-            </button>
+            <div className="mt-3 space-y-2">
+              <button
+                type="button"
+                onClick={() =>
+                  isEditing ? setIsEditing(false) : openEditForm()
+                }
+                className="button-secondary w-full text-xs"
+              >
+                {isEditing ? "Close Editor" : "Edit Appearance & Info"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setModMode((prev) => !prev)}
+                className="button-secondary w-full text-xs"
+              >
+                {modMode ? "Mod Mode: ON (Hide buttons)" : "Mod Mode: OFF"}
+              </button>
+            </div>
+
+            <CommentReportsPanel communityName={community.name} />
+            {isEditing && (
+              <form
+                onSubmit={handleEditSubmit}
+                noValidate
+                className="mt-4 space-y-3 border-t border-orange-200 pt-3"
+              >
+                {editError && (
+                  <p role="alert" className="notice-error text-xs">
+                    {editError}
+                  </p>
+                )}
+                <div>
+                  <label
+                    htmlFor="mod-edit-description"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Description
+                  </label>
+                  <textarea
+                    id="mod-edit-description"
+                    rows={3}
+                    maxLength={500}
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    className="field bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="mod-edit-icon"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Icon picture URL
+                  </label>
+                  <input
+                    id="mod-edit-icon"
+                    type="url"
+                    value={editIconUrl}
+                    placeholder="https://example.com/icon.png"
+                    onChange={(e) => setEditIconUrl(e.target.value)}
+                    className="field bg-white text-sm"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="mod-edit-banner"
+                    className="mb-1 block text-xs font-semibold text-ink"
+                  >
+                    Cover banner URL
+                  </label>
+                  <input
+                    id="mod-edit-banner"
+                    type="url"
+                    value={editBannerUrl}
+                    placeholder="https://example.com/banner.jpg"
+                    onChange={(e) => setEditBannerUrl(e.target.value)}
+                    className="field bg-white text-sm"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={updateMutation.isPending}
+                    className="button-primary flex-1 text-xs"
+                  >
+                    {updateMutation.isPending ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="button-secondary text-xs"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            )}
           </section>
         )}
       </aside>
@@ -379,9 +598,9 @@ export default function CommunityPage() {
         className="profile-activity space-y-4"
         aria-label="Community feed"
       >
-        {state?.notice && (
+        {bannerNotice && (
           <p role="status" className="notice-success">
-            {state.notice}
+            {bannerNotice}
           </p>
         )}
         {actionError && (
@@ -409,12 +628,7 @@ export default function CommunityPage() {
           </button>
         </nav>
 
-        {postsQuery.isPending && (
-          <div className="space-y-3">
-            <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-            <div className="h-28 animate-pulse rounded-2xl bg-cream" />
-          </div>
-        )}
+        {postsQuery.isPending && <Skeleton label="Loading posts" />}
 
         {postsQuery.isError && !posts.length && (
           <div className="panel p-5 text-center" role="alert">
@@ -480,11 +694,7 @@ export default function CommunityPage() {
                   removePostMutation.variables === post._id
                 }
                 onRemove={(postId) => {
-                  if (
-                    window.confirm("Remove this post as community moderator?")
-                  ) {
-                    removePostMutation.mutate(postId);
-                  }
+                  ask("Remove this post as community moderator?", "Remove", () => removePostMutation.mutate(postId));
                 }}
               />
             ))}

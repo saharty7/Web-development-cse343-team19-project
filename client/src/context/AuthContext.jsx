@@ -94,7 +94,7 @@ export function AuthProvider({ children }) {
     ...session,
     isAuthenticated: Boolean(session.user),
     login: (values) => authenticate(auth.login, values),
-    register: (values) => authenticate(auth.register, values),
+    register: auth.register,
     logout,
     restoreSession,
     saveProfile,

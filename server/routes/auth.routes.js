@@ -1,7 +1,7 @@
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 const controller = require("../controllers/auth.controller");
-const { requireAuth } = require("../middleware/auth");
+const { requireAuth, optionalAuth } = require("../middleware/auth");
 const validate = require("../middleware/validate");
 const schema = require("../validators/auth.validator");
 
@@ -37,6 +37,11 @@ router.post(
   validate(schema.login),
   controller.login
 );
+router.post("/forgot-password", credentialLimiter(5), validate(schema.emailRequest), controller.forgotPassword);
+router.post("/reset-password", credentialLimiter(10), validate(schema.resetPassword), controller.resetPassword);
+router.post("/verify-email", credentialLimiter(10), validate(schema.verifyEmail), controller.verifyEmail);
+router.post("/resend-verification", credentialLimiter(5), optionalAuth, validate(schema.emailRequest), controller.resendVerification);
+router.post("/change-password", credentialLimiter(10), requireAuth, validate(schema.changePassword), controller.changePassword);
 router.get("/me", requireAuth, controller.me);
 
 module.exports = router;

@@ -3,6 +3,7 @@ import { EditConnections } from "../components/ProfileRewards";
 import { useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Avatar from "../components/Avatar";
+import AccountSecurity from "../components/AccountSecurity";
 import { useAuth } from "../hooks/useAuth";
 
 function validAvatar(value) {
@@ -170,6 +171,7 @@ export default function EditProfilePage() {
           )}
         </div>
       </form>
+      <AccountSecurity />
     </section>
   );
 }

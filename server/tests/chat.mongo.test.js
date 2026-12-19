@@ -2,6 +2,7 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const mongoose = require("mongoose");
 const request = require("supertest");
 const app = require("../app");
+const { mockAccountEmails, registerVerifiedAccount } = require("./accountFixture");
 const Conversation = require("../models/Conversation");
 const ChatAttachment = require("../models/ChatAttachment");
 const ChatMessage = require("../models/ChatMessage");
@@ -59,16 +60,17 @@ describeMongo("chat API with MongoDB", () => {
       ChatAttachment.init(),
       ChatRead.init(),
     ]);
-    for (const username of ["alice", "bob", "carol"]) {
-      const res = await request(app)
-        .post("/api/auth/register")
-        .send({
+    const mail = mockAccountEmails();
+    try {
+      for (const username of ["alice", "bob", "carol"]) {
+        users[username] = await registerVerifiedAccount(app, mail, {
           username,
           email: username + "@example.test",
           password: randomBytes(16).toString("hex"),
-        })
-        .expect(201);
-      users[username] = res.body;
+        });
+      }
+    } finally {
+      mail.mockRestore();
     }
   }, 15000);
 

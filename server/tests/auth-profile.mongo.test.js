@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const request = require("supertest");
 const app = require("../app");
 const User = require("../models/User");
+const { mockAccountEmails, registerVerifiedAccount } = require("./accountFixture");
 
 const uri = process.env.AUTH_TEST_MONGO_URI;
 const describeMongo = uri ? describe : describe.skip;
@@ -37,9 +38,12 @@ describeMongo("authentication and profiles against isolated MongoDB", () => {
     process.env.JWT_EXPIRES_IN = "7d";
     await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 5000 });
     await User.init();
-    actor = (
-      await request(app).post("/api/auth/register").send(details).expect(201)
-    ).body;
+    const mail = mockAccountEmails();
+    try {
+      actor = await registerVerifiedAccount(app, mail, details);
+    } finally {
+      mail.mockRestore();
+    }
     other = await User.create({
       username: "other",
       email: "other@example.test",
@@ -58,10 +62,11 @@ describeMongo("authentication and profiles against isolated MongoDB", () => {
     await mongoose.disconnect();
   });
 
-  test("registration normalizes credentials, stores a bcrypt hash and issues an HS256 JWT", async () => {
+  test("verified registration normalizes credentials, stores a bcrypt hash and can log in with an HS256 JWT", async () => {
     expect(actor.user).toMatchObject({
       username: "alice_1",
       email: "alice@example.test",
+      emailVerified: true,
       bio: "",
       avatarUrl: "",
     });
@@ -98,10 +103,16 @@ describeMongo("authentication and profiles against isolated MongoDB", () => {
       username: "concurrent",
       email: "concurrent@example.test",
     };
-    const outcomes = await Promise.all([
-      request(app).post("/api/auth/register").send(body),
-      request(app).post("/api/auth/register").send(body),
-    ]);
+    const mail = mockAccountEmails();
+    let outcomes;
+    try {
+      outcomes = await Promise.all([
+        request(app).post("/api/auth/register").send(body),
+        request(app).post("/api/auth/register").send(body),
+      ]);
+    } finally {
+      mail.mockRestore();
+    }
     expect(outcomes.map((response) => response.status).sort()).toEqual([
       201, 409,
     ]);

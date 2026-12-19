@@ -6,6 +6,24 @@ Use the commands in the root README to install the locked dependencies and start
 
 To generate a local secret, run `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in your terminal and save the result in your ignored `server/.env` file.
 
+## Email setup
+
+1. Create a Brevo account and enable transactional email. The free plan includes up to 300 sends per day. [Brevo plans](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)
+2. In Brevo, open **Settings → Senders, Domains, IPs → Domains** and authenticate your sending domain with the DNS records Brevo provides. Open **Senders**, add a sender such as `accounts@your-domain.example`, and follow any verification prompts. [Domain authentication](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC) · [Create a sender](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email)
+3. In **Settings → SMTP & API → API Keys & MCP**, generate an API key with restricted access and **Transactional email → Read/write** permission. Copy the key when it is displayed. [Create an API key](https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys) · [API key permissions](https://help.brevo.com/hc/en-us/articles/40158285046930-About-API-key-permissions)
+4. In Render, open the backend web service’s **Environment** page. Set `BREVO_API_KEY` to the API key, `EMAIL_FROM` to the verified sender address, and `CLIENT_URL` to the public frontend origin, such as `https://your-threadline-site.onrender.com`. Use the same names in `server/.env` for local testing, with `CLIENT_URL=http://localhost:5173`. The backend uses Brevo over HTTPS on port 443. [Brevo transactional API](https://developers.brevo.com/docs/send-a-transactional-email) · [Render outbound connections](https://render.com/docs/outbound-connections)
+5. Configure `TRUST_PROXY_HOPS` to match the trusted ingress path on your backend, starting with `0` for a direct local connection. Validate that different clients get separate rate limit buckets after deploying behind a proxy. On the frontend host, ensure `/verify-email` and `/reset-password` fall back to `index.html` for direct visits. [Express proxy configuration](https://expressjs.com/guide/behind-proxies/)
+
+After deploying, register with a real mailbox, confirm the verification link, and request a password reset. Brevo’s transactional logs report deliveries and rejects. Threadline acknowledges requests before Brevo responds, so a request accepted by Threadline does not confirm delivery.
+
+## Account security
+
+New accounts receive a verification link and can log in after confirming it. Registration returns a message rather than a session. Existing accounts keep their current login access and profile data. An existing account without a verified address can verify it from the signed-in profile settings before using password recovery. Public resend requests apply to pending registrations.
+
+Reset links expire after 15 minutes, and verification links expire after 24 hours. MongoDB stores a SHA-256 hash and expiry for each link. Confirming a link consumes it in the same update that changes the account. A resend replaces the old link after a one-minute cooldown. Auth endpoints have per-IP limits and return generic email request responses.
+
+Changing a password requires the current password, new password, and confirmation. Password changes and resets increment the account’s session version and clear any outstanding reset link. The API checks that version on each authenticated request.
+
 ## Contracts for teammates
 
 - The `User` model uses MongoDB ObjectIds and unique indexes on normalized usernames and emails. The username is the lowercase profile handle. Public links use `/user/:username`.
@@ -24,7 +42,7 @@ The AI branch's preliminary `Post` model has no `authorId` or `communityId`. Onc
 
 ## Session storage
 
-The browser stores the Bearer token in `sessionStorage`, so the session survives a refresh in that tab. The Axios interceptor attaches it only to the configured API origin. A 401 on a request made with the current token clears the session. Login and registration requests omit it. A temporary connection failure during restoration offers a retry. Scripts running on the same origin can read session storage, so XSS can expose the token. Logout clears the browser's copy. A previously copied JWT remains valid until expiry.
+The browser stores the Bearer token in `sessionStorage`, so the session survives a refresh in that tab. The Axios interceptor attaches it only to the configured API origin. A 401 on a request made with the current token clears the session. Public authentication requests omit it. A temporary connection failure during restoration offers a retry. Logout clears the browser's copy. Password changes and resets revoke the account's JWTs on the next authenticated request.
 
 ## Tests
 
@@ -38,4 +56,4 @@ npm.cmd test
 Remove-Item Env:AUTH_TEST_MONGO_URI
 ```
 
-The suite accepts a loopback URI with no database in its path. It creates a randomly named `cse343_auth_test_` database and drops only that database after the run. Use `npm run lint` and `npm run build` from `client`.
+The suites accept a loopback URI with no database in its path. They create randomly named databases and drop only those databases after the run. Email is captured in tests without contacting Brevo. Use `npm run lint` and `npm run build` from `client`.

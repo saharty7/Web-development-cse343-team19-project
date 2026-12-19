@@ -20,20 +20,32 @@ const bcryptPassword = z
     "Password must be at most 72 UTF-8 bytes."
   );
 
+const password = z.string().min(8, "Password must have at least 8 characters.").pipe(bcryptPassword);
+const currentPassword = z.string().min(1, "Enter your password.").pipe(bcryptPassword);
+const token = z.string().regex(/^[a-f0-9]{64}$/, "This link is invalid. Request a new one.");
+
 const register = z.strictObject({
   username,
   email,
-  password: z
-    .string()
-    .min(8, "Password must have at least 8 characters.")
-    .pipe(bcryptPassword),
+  password,
 });
 
 const login = z.strictObject({
   identifier: z.union([username, email], {
     error: "Enter a valid username or email address.",
   }),
-  password: z.string().min(1, "Enter your password.").pipe(bcryptPassword),
+  password: currentPassword,
 });
 
-module.exports = { register, login, username };
+const emailRequest = z.strictObject({ email });
+const verifyEmail = z.strictObject({ token });
+
+function withPasswordConfirmation(fields) {
+  return z.strictObject({ ...fields, password, confirmPassword: bcryptPassword })
+    .refine((values) => values.password === values.confirmPassword, "Passwords must match.");
+}
+
+const resetPassword = withPasswordConfirmation({ token });
+const changePassword = withPasswordConfirmation({ currentPassword });
+
+module.exports = { register, login, username, emailRequest, verifyEmail, resetPassword, changePassword };

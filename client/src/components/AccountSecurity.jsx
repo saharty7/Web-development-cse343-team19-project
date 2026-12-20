@@ -43,7 +43,13 @@ export default function AccountSecurity() {
         <section aria-labelledby="verify-email-heading">
           <h2 id="verify-email-heading" className="text-lg font-bold">Verify your email</h2>
           <p className="mt-1 break-words text-sm text-muted">Verify {user.email} to enable password recovery.</p>
-          {notice && <p className="notice-success mt-3" role="status">{notice}</p>}
+          {notice && (
+            <p className="notice-success mt-3" role="status">
+              {notice}
+              <br />
+              {"Didn't receive the email? Please check your spam or junk folder."}
+            </p>
+          )}
           {error && <p className="notice-error mt-3" role="alert">{error}</p>}
           <button type="button" className="button-secondary mt-3" onClick={verify} disabled={sending}>
             {sending ? "Requesting…" : "Send verification email"}

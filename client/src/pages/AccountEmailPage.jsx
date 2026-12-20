@@ -37,7 +37,13 @@ export default function AccountEmailPage({ verification = false }) {
           <label className="field-label" htmlFor="account-email">Email</label>
           <input className="field" id="account-email" name="email" type="email" autoComplete="email" maxLength={254} defaultValue={state?.email} required />
         </div>
-        {notice && <p role="status" className="notice-success">{notice}</p>}
+        {notice && (
+          <p role="status" className="notice-success">
+            {notice}
+            <br />
+            {"Didn't receive the email? Please check your spam or junk folder."}
+          </p>
+        )}
         {error && <p role="alert" className="notice-error">{error}</p>}
         <button className="button-primary min-h-12 w-full" type="submit" disabled={pending}>
           {pending ? "Requesting…" : verification ? "Resend verification email" : "Send reset link"}

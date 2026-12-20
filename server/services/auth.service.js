@@ -97,7 +97,7 @@ async function deliverLink(email, token, link) {
       text: `${link.subject}: ${url}\n\nThis link expires in ${link.duration}. If you did not request it, you can ignore this email.`,
     });
   } catch {
-    console.error("Could not send Threadline account email. Check the Brevo configuration and delivery logs.");
+    console.error("Could not send Threadline account email. Check the Gmail OAuth configuration.");
   }
 }
 

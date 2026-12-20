@@ -8,13 +8,31 @@ To generate a local secret, run `node -p "require('node:crypto').randomBytes(32)
 
 ## Email setup
 
-1. Create a Brevo account and enable transactional email. The free plan includes up to 300 sends per day. [Brevo plans](https://help.brevo.com/hc/en-us/articles/208589409-About-Brevo-s-pricing-plans)
-2. In Brevo, open **Settings → Senders, Domains, IPs → Domains** and authenticate your sending domain with the DNS records Brevo provides. Open **Senders**, add a sender such as `accounts@your-domain.example`, and follow any verification prompts. [Domain authentication](https://help.brevo.com/hc/en-us/articles/12163873383186-Authenticate-your-domain-with-Brevo-Brevo-code-DKIM-DMARC) · [Create a sender](https://help.brevo.com/hc/en-us/articles/208836149-Create-a-new-sender-From-name-and-From-email)
-3. In **Settings → SMTP & API → API Keys & MCP**, generate an API key with restricted access and **Transactional email → Read/write** permission. Copy the key when it is displayed. [Create an API key](https://help.brevo.com/hc/en-us/articles/209467485-Create-and-manage-your-API-keys) · [API key permissions](https://help.brevo.com/hc/en-us/articles/40158285046930-About-API-key-permissions)
-4. In Render, open the backend web service’s **Environment** page. Set `BREVO_API_KEY` to the API key, `EMAIL_FROM` to the verified sender address, and `CLIENT_URL` to the public frontend origin, such as `https://your-threadline-site.onrender.com`. Use the same names in `server/.env` for local testing, with `CLIENT_URL=http://localhost:5173`. The backend uses Brevo over HTTPS on port 443. [Brevo transactional API](https://developers.brevo.com/docs/send-a-transactional-email) · [Render outbound connections](https://render.com/docs/outbound-connections)
-5. Configure `TRUST_PROXY_HOPS` to match the trusted ingress path on your backend, starting with `0` for a direct local connection. Validate that different clients get separate rate limit buckets after deploying behind a proxy. On the frontend host, ensure `/verify-email` and `/reset-password` fall back to `index.html` for direct visits. [Express proxy configuration](https://expressjs.com/guide/behind-proxies/)
+1. In Google Cloud, enable the Gmail API. In Google Auth Platform, configure the consent screen, add only the `https://www.googleapis.com/auth/gmail.send` scope, and add the sending Gmail account as a test user if your app is External and in Testing. [Gmail API setup](https://developers.google.com/workspace/gmail/api/quickstart/nodejs) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
+2. Create a **Web application** OAuth client and add `https://developers.google.com/oauthplayground` as an authorized redirect URI. Open Google's OAuth 2.0 Playground, select **Use your own OAuth credentials** in Settings, enter that client ID and secret, and leave access type set to **Offline**. [OAuth 2.0 Playground](https://developers.google.com/oauthplayground)
+3. In the Playground's first step, enter only `https://www.googleapis.com/auth/gmail.send` and authorize it as the sending Gmail account. In step two, exchange the authorization code for tokens and copy the refresh token. The Google library uses it to refresh access tokens automatically. An External app in Testing gets a refresh token that expires after seven days for this scope, so generate a fresh token before the demo if needed. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+4. Set these variables in `server/.env` for local testing or in the backend service's variables on Railway. Railway's Free plan supports the HTTPS requests used by the Gmail API. [Railway outbound networking](https://docs.railway.com/networking/outbound-networking)
 
-After deploying, register with a real mailbox, confirm the verification link, and request a password reset. Brevo’s transactional logs report deliveries and rejects. Threadline acknowledges requests before Brevo responds, so a request accepted by Threadline does not confirm delivery.
+| Variable | Value |
+| --- | --- |
+| `GMAIL_CLIENT_ID` | OAuth web application client ID |
+| `GMAIL_CLIENT_SECRET` | Secret for the same OAuth client |
+| `GMAIL_REFRESH_TOKEN` | Offline refresh token issued to that client for the sending account |
+| `EMAIL_FROM` | Gmail address of the sending account, or its configured Gmail send-as alias |
+| `CLIENT_URL` | Frontend origin used for account links, such as `http://localhost:5173` locally or your public frontend origin on Railway |
+
+Configure `TRUST_PROXY_HOPS` to match the trusted ingress path on your backend, starting with `0` for a direct local connection. Validate that different clients get separate rate limit buckets after deploying behind a proxy. On the frontend host, ensure `/verify-email` and `/reset-password` fall back to `index.html` for direct visits. [Express proxy configuration](https://expressjs.com/guide/behind-proxies/)
+
+### Test actual delivery
+
+From `server`, run this command with a recipient you can check.
+
+```powershell
+node scripts/verify-email-delivery.js recipient@example.com
+```
+
+When Gmail accepts the message, check the inbox or spam folder. To check the full account flow, register with a real mailbox, follow the verification link, then request a password reset. Threadline acknowledges requests before Gmail responds.
+
 
 ## Account security
 
@@ -56,4 +74,4 @@ npm.cmd test
 Remove-Item Env:AUTH_TEST_MONGO_URI
 ```
 
-The suites accept a loopback URI with no database in its path. They create randomly named databases and drop only those databases after the run. Email is captured in tests without contacting Brevo. Use `npm run lint` and `npm run build` from `client`.
+The suites accept a loopback URI with no database in its path. They create randomly named databases and drop only those databases after the run. Account tests capture email in memory, and the email service tests mock the Gmail client. Use `npm run lint` and `npm run build` from `client`.

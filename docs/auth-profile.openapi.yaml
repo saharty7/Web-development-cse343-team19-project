@@ -9,8 +9,8 @@ paths:
   /auth/register:
     post:
       tags: [Authentication]
-      summary: Create an account and start a session
-      description: Usernames and email addresses are trimmed and stored in lowercase. Limited to 10 attempts per IP per 15 minutes.
+      summary: Create an account and request email verification
+      description: Usernames and email addresses are stored in lowercase. New accounts must verify their email before logging in. Limited to 10 attempts per IP per 15 minutes.
       requestBody:
         required: true
         content:
@@ -52,12 +52,144 @@ paths:
           $ref: "#/components/responses/LoggedIn"
         "400":
           $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "500":
-          $ref: "#/components/responses/ServerError"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: EMAIL_UNVERIFIED. The password is correct but the new account still needs to verify its email.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      summary: Request a password reset link
+      description: Returns the same message for every valid email. Verified addresses can receive one link per minute. Limited to 5 requests per IP per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/EmailRequestAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      summary: Reset a password using an emailed link
+      description: The token expires after 15 minutes and can be used once. A successful reset revokes all existing sessions.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthActionCompleted'
+        '400':
+          description: Invalid request or INVALID_LINK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/verify-email:
+    post:
+      tags: [Authentication]
+      summary: Confirm an email address using an emailed link
+      description: The token expires after 24 hours and can be used once. Verification allows new accounts to log in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthActionCompleted'
+        '400':
+          description: Invalid request or INVALID_LINK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/resend-verification:
+    post:
+      tags: [Authentication]
+      summary: Request another verification link
+      description: Guests can request a new link for pending registrations. Existing accounts must sign in and supply their own email. Eligible accounts can receive one link per minute. Limited to 5 requests per IP per 15 minutes.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '202':
+          $ref: '#/components/responses/EmailRequestAccepted'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
+
+  /auth/change-password:
+    post:
+      tags: [Authentication]
+      summary: Change the signed-in account’s password
+      description: Checks the current password and confirmation. Success revokes all existing sessions and any outstanding reset link.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthActionCompleted'
+        '400':
+          description: Invalid request or INCORRECT_PASSWORD
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/ServerError'
 
   /auth/me:
     get:
@@ -182,7 +314,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: An HS256 token from registration or login. The sub claim is the User ObjectId as a string. Expiry is configured by JWT_EXPIRES_IN.
+      description: HS256 JWT issued by login. It expires automatically and is revoked when the account password changes.
   parameters:
     Username:
       name: username
@@ -210,11 +342,23 @@ components:
         pattern: "^[A-Za-z0-9_-]+$"
   responses:
     Registered:
-      description: Account created and signed in
+      description: Account created and awaiting email verification
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Session"
+            $ref: '#/components/schemas/AuthMessage'
+    EmailRequestAccepted:
+      description: Generic acknowledgement of the email request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthMessage'
+    AuthActionCompleted:
+      description: Verification or password update complete
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthMessage'
     LoggedIn:
       description: Signed in
       content:
@@ -331,6 +475,63 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    AuthMessage:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    EmailRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    AuthLinkToken:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+      description: Token from the emailed link's URL fragment.
+    VerifyEmailRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          $ref: '#/components/schemas/AuthLinkToken'
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password, confirmPassword]
+      properties:
+        token:
+          $ref: '#/components/schemas/AuthLinkToken'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+        confirmPassword:
+          type: string
+          format: password
+          description: Must match password.
+    ChangePasswordRequest:
+      type: object
+      additionalProperties: false
+      required: [currentPassword, password, confirmPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        password:
+          $ref: '#/components/schemas/NewPassword'
+        confirmPassword:
+          type: string
+          format: password
+          description: Must match password.
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      description: Maximum length is 72 UTF-8 bytes.
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -405,11 +606,14 @@ components:
       allOf:
         - $ref: "#/components/schemas/PublicUser"
         - type: object
-          required: [email]
+          required: [email, emailVerified]
           properties:
             email:
               type: string
               format: email
+            emailVerified:
+              type: boolean
+              description: Whether the account has confirmed this address.
     Session:
       type: object
       required: [user, token]
@@ -425,6 +629,7 @@ components:
           _id: "675e5e5cd36db77a262dab41"
           username: thread_reader
           email: thread-reader@example.test
+          emailVerified: true
           avatarUrl: ""
           bio: ""
           createdAt: "2026-12-15T10:30:00Z"

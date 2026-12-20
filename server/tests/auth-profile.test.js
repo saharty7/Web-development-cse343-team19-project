@@ -142,6 +142,15 @@ test("profile edits require authentication and reject invalid or unauthorized ch
   expect(update).not.toHaveBeenCalled();
 });
 
+test("password reset requests reject malformed email and are rate limited", async () => {
+  const call = (email) => request(app).post("/api/auth/forgot-password").send({ email });
+  for (let count = 0; count < 5; count += 1) {
+    await call("invalid").expect(400);
+  }
+  await call("valid@example.test").expect(429)
+    .expect(({ body }) => expect(body.error.code).toBe("RATE_LIMITED"));
+});
+
 test("credential requests are rate limited with the API error structure", async () => {
   for (let count = 0; count < 20; count += 1) {
     await request(app).post("/api/auth/login").send({}).expect(400);

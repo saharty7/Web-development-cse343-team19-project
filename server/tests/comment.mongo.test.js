@@ -2,6 +2,7 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const mongoose = require("mongoose");
 const request = require("supertest");
 const app = require("../app");
+const { mockAccountEmails, registerVerifiedAccount } = require("./accountFixture");
 const User = require("../models/User");
 const Community = require("../models/Community");
 const Post = require("../models/Post");
@@ -40,23 +41,17 @@ describeMongo("comments integration against isolated MongoDB", () => {
       Comment.init(),
     ]);
 
-    modUser = (
-      await request(app)
-        .post("/api/auth/register")
-        .send({ username: "mod_user", email: "mod@example.test", password })
-        .expect(201)
-    ).body;
-
-    authorUser = (
-      await request(app)
-        .post("/api/auth/register")
-        .send({
-          username: "comment_author",
-          email: "author@example.test",
-          password,
-        })
-        .expect(201)
-    ).body;
+    const mail = mockAccountEmails();
+    try {
+      modUser = await registerVerifiedAccount(app, mail, {
+        username: "mod_user", email: "mod@example.test", password,
+      });
+      authorUser = await registerVerifiedAccount(app, mail, {
+        username: "comment_author", email: "author@example.test", password,
+      });
+    } finally {
+      mail.mockRestore();
+    }
 
     community = await Community.create({
       name: "test_comm",

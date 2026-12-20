@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 
 const initialValues = {
@@ -68,6 +68,7 @@ function validate(values, creating) {
 export default function CredentialsForm({ creating = false }) {
   const { login, register, isAuthenticated } = useAuth();
   const { state } = useLocation();
+  const navigate = useNavigate();
   const [values, setValues] = useState(initialValues);
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState("");
@@ -95,10 +96,14 @@ export default function CredentialsForm({ creating = false }) {
     try {
       const { username, email, identifier, password } = values;
       if (creating) {
-        await register({
+        const { message } = await register({
           username: username.trim(),
           email: email.trim(),
           password,
+        });
+        navigate("/resend-verification", {
+          replace: true,
+          state: { notice: message, email: email.trim() },
         });
       } else {
         await login({ identifier: identifier.trim(), password });
@@ -152,16 +157,7 @@ export default function CredentialsForm({ creating = false }) {
   }
 
   if (isAuthenticated) {
-    const destination = returnDestination(state);
-    return (
-      <Navigate
-        to={destination}
-        state={
-          creating ? { notice: "Account created. You’re signed in." } : null
-        }
-        replace
-      />
-    );
+    return <Navigate to={returnDestination(state)} replace />;
   }
 
   const title = creating ? "Create your account" : "Log in";
@@ -181,6 +177,9 @@ export default function CredentialsForm({ creating = false }) {
             {creating ? "Log in" : "Sign up"}
           </Link>
         </p>
+        {!creating && state?.notice && (
+          <p role="status" className="notice-success mt-4">{state.notice}</p>
+        )}
         <form
           ref={form}
           onSubmit={submit}
@@ -244,6 +243,12 @@ export default function CredentialsForm({ creating = false }) {
                 : "Log in"}
           </button>
         </form>
+        {!creating && (
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <Link className="text-link" to="/forgot-password">Forgot password?</Link>
+            <Link className="text-link" to="/resend-verification">Resend verification email</Link>
+          </div>
+        )}
       </div>
     </section>
   );

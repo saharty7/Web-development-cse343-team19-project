@@ -6,6 +6,42 @@ Use the commands in the root README to install the locked dependencies and start
 
 To generate a local secret, run `node -p "require('node:crypto').randomBytes(32).toString('hex')"` in your terminal and save the result in your ignored `server/.env` file.
 
+## Email setup
+
+1. In Google Cloud, enable the Gmail API. In Google Auth Platform, configure the consent screen, add only the `https://www.googleapis.com/auth/gmail.send` scope, and add the sending Gmail account as a test user if your app is External and in Testing. [Gmail API setup](https://developers.google.com/workspace/gmail/api/quickstart/nodejs) · [Gmail scopes](https://developers.google.com/workspace/gmail/api/auth/scopes)
+2. Create a **Web application** OAuth client and add `https://developers.google.com/oauthplayground` as an authorized redirect URI. Open Google's OAuth 2.0 Playground, select **Use your own OAuth credentials** in Settings, enter that client ID and secret, and leave access type set to **Offline**. [OAuth 2.0 Playground](https://developers.google.com/oauthplayground)
+3. In the Playground's first step, enter only `https://www.googleapis.com/auth/gmail.send` and authorize it as the sending Gmail account. In step two, exchange the authorization code for tokens and copy the refresh token. The Google library uses it to refresh access tokens automatically. An External app in Testing gets a refresh token that expires after seven days for this scope, so generate a fresh token before the demo if needed. [Google OAuth token expiration](https://developers.google.com/identity/protocols/oauth2#expiration)
+4. Set these variables in `server/.env` for local testing or in the backend service's variables on Railway. Railway's Free plan supports the HTTPS requests used by the Gmail API. [Railway outbound networking](https://docs.railway.com/networking/outbound-networking)
+
+| Variable | Value |
+| --- | --- |
+| `GMAIL_CLIENT_ID` | OAuth web application client ID |
+| `GMAIL_CLIENT_SECRET` | Secret for the same OAuth client |
+| `GMAIL_REFRESH_TOKEN` | Offline refresh token issued to that client for the sending account |
+| `EMAIL_FROM` | Gmail address of the sending account, or its configured Gmail send-as alias |
+| `CLIENT_URL` | Frontend origin used for account links, such as `http://localhost:5173` locally or your public frontend origin on Railway |
+
+Configure `TRUST_PROXY_HOPS` to match the trusted ingress path on your backend, starting with `0` for a direct local connection. Validate that different clients get separate rate limit buckets after deploying behind a proxy. On the frontend host, ensure `/verify-email` and `/reset-password` fall back to `index.html` for direct visits. [Express proxy configuration](https://expressjs.com/guide/behind-proxies/)
+
+### Test actual delivery
+
+From `server`, run this command with a recipient you can check.
+
+```powershell
+node scripts/verify-email-delivery.js recipient@example.com
+```
+
+When Gmail accepts the message, check the inbox or spam folder. To check the full account flow, register with a real mailbox, follow the verification link, then request a password reset. Threadline acknowledges requests before Gmail responds.
+
+
+## Account security
+
+New accounts receive a verification link and can log in after confirming it. Registration returns a message rather than a session. Existing accounts keep their current login access and profile data. An existing account without a verified address can verify it from the signed-in profile settings before using password recovery. Public resend requests apply to pending registrations.
+
+Reset links expire after 15 minutes, and verification links expire after 24 hours. MongoDB stores a SHA-256 hash and expiry for each link. Confirming a link consumes it in the same update that changes the account. A resend replaces the old link after a one-minute cooldown. Auth endpoints have per-IP limits and return generic email request responses.
+
+Changing a password requires the current password, new password, and confirmation. Password changes and resets increment the account’s session version and clear any outstanding reset link. The API checks that version on each authenticated request.
+
 ## Contracts for teammates
 
 - The `User` model uses MongoDB ObjectIds and unique indexes on normalized usernames and emails. The username is the lowercase profile handle. Public links use `/user/:username`.
@@ -24,7 +60,7 @@ The AI branch's preliminary `Post` model has no `authorId` or `communityId`. Onc
 
 ## Session storage
 
-The browser stores the Bearer token in `sessionStorage`, so the session survives a refresh in that tab. The Axios interceptor attaches it only to the configured API origin. A 401 on a request made with the current token clears the session. Login and registration requests omit it. A temporary connection failure during restoration offers a retry. Scripts running on the same origin can read session storage, so XSS can expose the token. Logout clears the browser's copy. A previously copied JWT remains valid until expiry.
+The browser stores the Bearer token in `sessionStorage`, so the session survives a refresh in that tab. The Axios interceptor attaches it only to the configured API origin. A 401 on a request made with the current token clears the session. Public authentication requests omit it. A temporary connection failure during restoration offers a retry. Logout clears the browser's copy. Password changes and resets revoke the account's JWTs on the next authenticated request.
 
 ## Tests
 
@@ -38,4 +74,4 @@ npm.cmd test
 Remove-Item Env:AUTH_TEST_MONGO_URI
 ```
 
-The suite accepts a loopback URI with no database in its path. It creates a randomly named `cse343_auth_test_` database and drops only that database after the run. Use `npm run lint` and `npm run build` from `client`.
+The suites accept a loopback URI with no database in its path. They create randomly named databases and drop only those databases after the run. Account tests capture email in memory, and the email service tests mock the Gmail client. Use `npm run lint` and `npm run build` from `client`.

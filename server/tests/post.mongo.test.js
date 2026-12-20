@@ -2,6 +2,7 @@ const { randomBytes, randomUUID } = require("node:crypto");
 const mongoose = require("mongoose");
 const request = require("supertest");
 const app = require("../app");
+const { mockAccountEmails, registerVerifiedAccount } = require("./accountFixture");
 const Community = require("../models/Community");
 const Post = require("../models/Post");
 
@@ -37,20 +38,18 @@ describeMongo("post media against isolated MongoDB", () => {
     process.env.JWT_EXPIRES_IN = "7d";
     await mongoose.connect(uri, { dbName, serverSelectionTimeoutMS: 5000 });
 
-    async function register(username) {
-      const { body } = await request(app)
-        .post("/api/auth/register")
-        .send({
-          username,
-          email: username + "@example.test",
-          password: randomBytes(16).toString("hex"),
-        })
-        .expect(201);
-      return body;
+    const mail = mockAccountEmails();
+    const register = (username) => registerVerifiedAccount(app, mail, {
+      username,
+      email: username + "@example.test",
+      password: randomBytes(16).toString("hex"),
+    });
+    try {
+      author = await register("author");
+      moderator = await register("moderator");
+    } finally {
+      mail.mockRestore();
     }
-
-    author = await register("author");
-    moderator = await register("moderator");
     await Community.create({ name: "webdev", creatorId: moderator.user._id });
   }, 15000);
 

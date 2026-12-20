@@ -15,7 +15,13 @@ function toPublicUser({ _id, username, avatarUrl, bio, createdAt }) {
 }
 
 function toCurrentUser(user) {
-  return { ...toPublicUser(user), email: user.email, accent: user.accent ?? "orange", appearance: user.appearance ?? "system" };
+  return {
+    ...toPublicUser(user),
+    email: user.email,
+    emailVerified: Boolean(user.emailVerifiedAt),
+    accent: user.accent ?? "orange",
+    appearance: user.appearance ?? "system",
+  };
 }
 
 async function findPublicUser(username, viewerId) {

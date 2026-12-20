@@ -4,6 +4,8 @@ import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
+import AccountEmailPage from "./pages/AccountEmailPage";
+import { ResetPasswordPage, VerifyEmailPage } from "./pages/AccountLinkPages";
 import ProfilePage from "./pages/ProfilePage";
 import EditProfilePage from "./pages/EditProfilePage";
 import CommunityPage from "./pages/CommunityPage";
@@ -34,6 +36,10 @@ export default function App() {
           <Route index element={<FeedPage />} />
           <Route path="login" element={<LoginPage />} />
           <Route path="register" element={<RegisterPage />} />
+          <Route path="forgot-password" element={<AccountEmailPage key="reset" />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
+          <Route path="resend-verification" element={<AccountEmailPage key="verification" verification />} />
           <Route path="user/:username" element={<ProfilePage />} />
           <Route path="communities" element={<ManageCommunitiesPage />} />
           <Route path="r/:name" element={<CommunityPage />} />

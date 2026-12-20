@@ -15,6 +15,11 @@ const docsRoutes = require("./routes/docs.routes");
 const chatRoutes = require("./routes/chat.routes");
 const app = express();
 
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 0);
+if (Number.isSafeInteger(proxyHops) && proxyHops > 0) {
+  app.set("trust proxy", proxyHops);
+}
+
 app.use(helmet());
 
 app.use(

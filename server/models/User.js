@@ -3,6 +3,11 @@ const mongoose = require("mongoose");
 const normalize = (value) => value.trim().toLowerCase();
 const usernamePattern = /^[a-z0-9_]{3,20}$/;
 
+const emailToken = new mongoose.Schema(
+  { hash: String, issuedAt: Date, expiresAt: Date },
+  { _id: false }
+);
+
 const schema = new mongoose.Schema(
   {
     username: {
@@ -14,6 +19,11 @@ const schema = new mongoose.Schema(
     },
     email: { type: String, required: true, unique: true, set: normalize },
     passwordHash: { type: String, required: true, select: false },
+    sessionVersion: { type: Number, default: 0 },
+    emailVerifiedAt: Date,
+    emailVerificationRequired: Boolean,
+    verificationToken: { type: emailToken, select: false },
+    resetToken: { type: emailToken, select: false },
     avatarUrl: { type: String, default: "" },
     bio: { type: String, default: "" },
     accent: { type: String, enum: ["orange", "blue", "violet", "teal", "rose"], default: "orange" },
@@ -42,6 +52,9 @@ const schema = new mongoose.Schema(
   },
   { bufferCommands: false, versionKey: false }
 );
+
+schema.index({ "verificationToken.hash": 1 }, { sparse: true });
+schema.index({ "resetToken.hash": 1 }, { sparse: true });
 
 const User = mongoose.model("User", schema);
 

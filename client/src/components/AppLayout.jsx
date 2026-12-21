@@ -34,6 +34,7 @@ import Avatar from "./Avatar";
 import { SafetyProvider, SafetyButton } from "./UserSafety";
 import CommunityIcon from "./CommunityIcon";
 import SearchBox from "./SearchBox";
+import DevelopersDialog from "./DevelopersDialog";
 
 const guestThemeKey = "threadline:guest-theme";
 
@@ -404,6 +405,7 @@ export default function AppLayout() {
                 }}
               >
                 <MainNavigation user={user} />
+                <DevelopersDialog mobileNav={mobileNav} />
               </div>
             </details>
           )}
@@ -527,7 +529,7 @@ export default function AppLayout() {
       >
         {!authPage && (
           <aside
-            className={`desktop-navigation overflow-y-auto pb-6 ${compact ? "px-3" : ""}`}
+            className={`desktop-navigation overflow-y-auto pb-6 lg:flex lg:flex-col ${compact ? "px-3" : ""}`}
           >
             <div className="mb-2 flex items-center gap-1">
               {!compact && (
@@ -557,6 +559,7 @@ export default function AppLayout() {
               </Hint>
             </div>
             <MainNavigation user={user} compact={compact} />
+            <DevelopersDialog compact={compact} />
           </aside>
         )}
         <main
